@@ -1,0 +1,22 @@
+# --- Node / TypeScript ---
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# --- Python (services/render-cli) ---
+.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# --- OS / editor / logs ---
+.DS_Store
+*.log
+
+# --- Secrets & local env ---
+.env*
