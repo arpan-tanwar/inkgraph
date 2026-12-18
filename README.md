@@ -16,11 +16,14 @@ drives two front-ends that run the **same GLSL ES 3.00 kernels**:
 
 Same graph in, same pixels out, in the browser or on a render box.
 
-> **Status: Day 1, bootstrap.** This commit contains the monorepo
-> configuration, the license, this README and the
-> [architecture spec](docs/architecture.md). No workspace packages exist yet,
-> so the quickstart commands below do nothing useful for now. The
-> [roadmap](#roadmap) says when each piece lands.
+> **Status: Day 1.** The monorepo, the
+> [architecture spec](docs/architecture.md) and the first workspace package,
+> `packages/graph-core`, are in. The compiler validates `*.inkgraph.json`
+> against the node registry, type-checks ports, orders passes with Kahn's
+> algorithm, reports cycles as port-level paths, prunes nodes that don't reach
+> `OUTPUT`, evaluates value nodes on the CPU and emits an `inkplan`. Content
+> keys are still `null` until dirty hashing lands on Day 2. The
+> [roadmap](#roadmap) says when the remaining pieces land.
 
 ---
 
@@ -138,10 +141,10 @@ npm run lint        # lint every workspace
 
 | Command | Day 1 status |
 | --- | --- |
-| `npm install` | Runs, but there are no workspaces to install yet. |
-| `npm test` | **Not yet meaningful.** It fails with "No workspaces found" until `packages/graph-core` lands with its first tests. |
-| `npm run typecheck` | **Not yet meaningful**, for the same reason. |
-| `npm run lint` | **Not yet meaningful**, for the same reason. |
+| `npm install` | Works. Installs `packages/graph-core` and its dependencies (`zod`, `typescript`, `vitest`). |
+| `npm test` | Passes. Runs the `graph-core` Vitest suites: schema and registry, the worked two-color Riso example, permutation determinism, every diagnostic code, and cycle reporting. |
+| `npm run typecheck` | Passes. Runs `tsc --noEmit` on `graph-core`'s sources, with no Node types, and again on its tests. |
+| `npm run lint` | No-op for now. No workspace defines a `lint` script yet. |
 
 Root scripts pass `--workspaces --if-present`, so a package that doesn't
 define a script is skipped rather than failing the run.
