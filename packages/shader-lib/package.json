@@ -1,0 +1,35 @@
+{
+  "name": "@inkgraph/shader-lib",
+  "version": "0.1.0",
+  "private": true,
+  "description": "INKGRAPH GLSL ES 3.00 kernels, kernel manifest and version-header assembler (WebGL2 + desktop GL 3.3).",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    },
+    "./shaders/*": "./shaders/*"
+  },
+  "files": [
+    "dist",
+    "shaders"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.browser.json && tsc --noEmit -p tsconfig.test.json",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -rf dist *.tsbuildinfo"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
