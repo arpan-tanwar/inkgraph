@@ -195,8 +195,20 @@ export const ExecutionPassSchema = z.strictObject({
   output: PassOutputSchema,
   /** Sampling radius r_node in output pixels; `null` means unbounded (evaluate full-frame). */
   radius: z.int().nonnegative().nullable(),
-  /** 64-bit content key as 16 hex digits. `null` until dirty hashing lands (Day 2). */
+  /**
+   * 64-bit Merkle content key as 16 lowercase hex digits (section 4.1).
+   * `compileGraph` always fills it in; `null` is still accepted so plans
+   * written before Day 2 keep validating.
+   */
   key: z.string().regex(/^[0-9a-f]{16}$/).nullable(),
+  /**
+   * Required output margin m_out in pixels (section 4.2): how far beyond a
+   * tile's interior this pass must render. `null` when `fullFrame` is true.
+   * Optional for plans written before Day 2; `compileGraph` always emits it.
+   */
+  margin: z.int().nonnegative().nullable().optional(),
+  /** Evaluate this pass over the whole canvas instead of per tile (unbounded radius, or upstream of one). */
+  fullFrame: z.boolean().optional(),
 });
 export type ExecutionPass = z.infer<typeof ExecutionPassSchema>;
 

@@ -17,7 +17,8 @@
  *   F. Reverse BFS from OUTPUT; prune the rest                 W_UNREACHABLE
  *   G. Evaluate value nodes on the CPU, fold value inputs      E_PARAM
  *      into params/uniforms
- *   H. Emit the execution plan
+ *   H. Content keys (section 4.1) and required tile margins (section 4.2)
+ *   I. Emit the execution plan
  *
  * Every step that could leak input array order sorts by node id (or port
  * name) first, so reordering `nodes` or `edges` never changes the output.
@@ -51,6 +52,8 @@ import {
   type ResolvedParams,
   type ValueInputs,
 } from "./registry.js";
+import { computePassKeys } from "./hash.js";
+import { DEFAULT_TILE_SIZE, assertTileSize, computeRequiredMargins } from "./tiles.js";
 
 // ---------------------------------------------------------------------------
 // Public result type
@@ -69,6 +72,18 @@ export type CompileResult =
       /** At least one error; also any warnings from earlier stages. */
       readonly diagnostics: readonly Diagnostic[];
     };
+
+/** Options for {@link compileGraph}. */
+export interface CompileOptions {
+  /** Node registry to resolve types against. Default {@link NODE_REGISTRY}. */
+  readonly registry?: NodeRegistry;
+  /** Tile edge length in pixels, hashed into every content key. Default {@link DEFAULT_TILE_SIZE}. */
+  readonly tileSize?: number;
+}
+
+function isRegistry(value: NodeRegistry | CompileOptions): value is NodeRegistry {
+  return value instanceof Map || (typeof (value as { get?: unknown }).get === "function" && typeof (value as { has?: unknown }).has === "function");
+}
 
 /** Canonical plan text: two-space JSON with a trailing newline. */
 export function serializePlan(plan: ExecutionPlan): string {
@@ -217,8 +232,32 @@ function compareEdges(a: ResolvedEdge, b: ResolvedEdge): number {
  *
  * `input` may be the parsed document or its JSON text. Invalid input never
  * throws: every problem is returned as a structured {@link Diagnostic}.
+ *
+ * Call forms (all equivalent when the defaults are used):
+ *
+ *     compileGraph(input)
+ *     compileGraph(input, registry)
+ *     compileGraph(input, registry, { tileSize })
+ *     compileGraph(input, { registry, tileSize })
+ *
+ * An invalid `tileSize` (not a positive integer) is a programmer error and
+ * throws a `RangeError`.
  */
-export function compileGraph(input: unknown, registry: NodeRegistry = NODE_REGISTRY): CompileResult {
+export function compileGraph(
+  input: unknown,
+  registryOrOptions?: NodeRegistry | CompileOptions,
+  maybeOptions: CompileOptions = {},
+): CompileResult {
+  const options: CompileOptions =
+    registryOrOptions === undefined
+      ? maybeOptions
+      : isRegistry(registryOrOptions)
+        ? { ...maybeOptions, registry: registryOrOptions }
+        : registryOrOptions;
+  const registry = options.registry ?? NODE_REGISTRY;
+  const tileSize = options.tileSize ?? DEFAULT_TILE_SIZE;
+  assertTileSize(tileSize);
+
   // --- A. Parse and validate schema ---------------------------------------
   let raw: unknown = input;
   if (typeof input === "string") {
@@ -274,12 +313,26 @@ export function compileGraph(input: unknown, registry: NodeRegistry = NODE_REGIS
     return failed([...diagnostics, ...sortDiagnostics(evaluation.errors)]);
   }
 
-  // --- H. Emit plan ---------------------------------------------------------
+  // --- H. Content keys and tile margins -----------------------------------
+  const canvas = { width: doc.canvas.width, height: doc.canvas.height };
+  const keys = computePassKeys(evaluation.passes, canvas, tileSize);
+  const margins = computeRequiredMargins(evaluation.passes);
+  const passes = evaluation.passes.map((pass): ExecutionPass => {
+    const margin = margins.get(pass.node);
+    return {
+      ...pass,
+      key: keys.get(pass.node) ?? null,
+      margin: margin?.margin ?? null,
+      fullFrame: margin?.fullFrame ?? true,
+    };
+  });
+
+  // --- I. Emit plan ---------------------------------------------------------
   const plan: ExecutionPlan = {
     format: PLAN_FORMAT,
     version: PLAN_VERSION,
-    canvas: { width: doc.canvas.width, height: doc.canvas.height },
-    passes: evaluation.passes,
+    canvas,
+    passes,
   };
   return { ok: true, plan, diagnostics };
 }
@@ -777,6 +830,7 @@ function emitPass(
     uniforms,
     output: { type: outputPort.type, format: TEXTURE_FORMATS[outputPort.type] },
     radius: Number.isFinite(r) ? r : null,
+    // Filled in by stage H once every pass exists.
     key: null,
   };
   return pass;
