@@ -3,6 +3,7 @@ import {
   DIAGNOSTIC_CODES,
   DiagnosticSchema,
   ExecutionPlanSchema,
+  NODE_REGISTRY,
   compileGraph,
   serializePlan,
   type DiagnosticCode,
@@ -98,7 +99,9 @@ describe("worked example: two-color Riso print (architecture.md section 1)", () 
     expect(pass.kernel).toBe("spot_separation@1");
     expect(pass.output).toEqual({ type: "mask", format: "R8" });
     expect(pass.radius).toBe(0);
-    expect(pass.key).toBeNull();
+    expect(pass.key).toMatch(/^[0-9a-f]{16}$/);
+    expect(pass.margin).toBe(0);
+    expect(pass.fullFrame).toBe(false);
     expect(Object.keys(pass.uniforms)).toEqual(["u_inkIndex", "u_palette", "u_paletteCount"]);
     expect(pass.uniforms["u_inkIndex"]).toBe(0);
     expect(pass.uniforms["u_paletteCount"]).toBe(2);
@@ -838,5 +841,71 @@ describe("never throws on invalid input", () => {
     }).not.toThrow();
     expect(result?.ok).toBe(false);
     expect(errorsOf(result as ReturnType<typeof compileGraph>).length).toBeGreaterThan(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Compile options (Day 2: tile size)
+// ---------------------------------------------------------------------------
+
+describe("compile options", () => {
+  const doc = twoColorRiso();
+  const baseline = serializePlan(expectOk(compileGraph(doc)));
+
+  it("accepts every call form, with identical output under the defaults", () => {
+    expect(serializePlan(expectOk(compileGraph(doc, NODE_REGISTRY)))).toBe(baseline);
+    expect(serializePlan(expectOk(compileGraph(doc, {})))).toBe(baseline);
+    expect(serializePlan(expectOk(compileGraph(doc, { registry: NODE_REGISTRY, tileSize: 256 })))).toBe(baseline);
+    expect(serializePlan(expectOk(compileGraph(doc, NODE_REGISTRY, { tileSize: 256 })))).toBe(baseline);
+    expect(serializePlan(expectOk(compileGraph(doc, undefined, { tileSize: 256 })))).toBe(baseline);
+  });
+
+  it("takes the registry from the options object", () => {
+    const mixed = graph(
+      [
+        { id: "img", type: "ImageSource", params: { uri: "a.png" } },
+        { id: "pal", type: "SpotPalette", params: { inks: ["#000000"] } },
+        { id: "sep", type: "SpotSeparation", params: { inkIndex: 0 } },
+        { id: "mix", type: "Mix" },
+        { id: "gray", type: "MaskToGray" },
+        { id: "out", type: "OUTPUT" },
+      ],
+      [
+        ["img.out", "sep.image"],
+        ["pal.out", "sep.palette"],
+        ["sep.out", "mix.a"],
+        ["sep.out", "mix.b"],
+        ["mix.out", "gray.in"],
+        ["gray.out", "out.in"],
+      ],
+    );
+    expect(codes(compileGraph(mixed))).toEqual(["E_UNKNOWN_NODE_TYPE"]);
+    expect(compileGraph(mixed, { registry: TEST_REGISTRY }).ok).toBe(true);
+    expect(serializePlan(expectOk(compileGraph(mixed, { registry: TEST_REGISTRY, tileSize: 64 })))).toBe(
+      serializePlan(expectOk(compileGraph(mixed, TEST_REGISTRY, { tileSize: 64 }))),
+    );
+  });
+
+  it("hashes the tile size into every key and changes nothing else", () => {
+    const small = expectOk(compileGraph(doc, { tileSize: 128 }));
+    const base = expectOk(compileGraph(doc));
+    small.passes.forEach((pass, i) => {
+      const { key, ...rest } = pass;
+      const { key: baseKey, ...baseRest } = base.passes[i] ?? { key: null };
+      expect(key).not.toBe(baseKey);
+      expect(rest).toEqual(baseRest);
+    });
+  });
+
+  it("emits key, margin and fullFrame on every pass", () => {
+    for (const pass of expectOk(compileGraph(doc)).passes) {
+      expect(pass.key).toMatch(/^[0-9a-f]{16}$/);
+      expect(typeof pass.margin).toBe("number");
+      expect(pass.fullFrame).toBe(false);
+    }
+  });
+
+  it.each([0, -256, 1.5, NaN])("throws a RangeError for tileSize %s (a programmer error, not user input)", (tileSize) => {
+    expect(() => compileGraph(doc, { tileSize })).toThrow(RangeError);
   });
 });
