@@ -16,13 +16,13 @@ drives two front-ends that run the **same GLSL ES 3.00 kernels**:
 
 Same graph in, same pixels out, in the browser or on a render box.
 
-> **Status: Day 1.** The monorepo, the
-> [architecture spec](docs/architecture.md) and the first workspace package,
-> `packages/graph-core`, are in. The compiler validates `*.inkgraph.json`
-> against the node registry, type-checks ports, orders passes with Kahn's
-> algorithm, reports cycles as port-level paths, prunes nodes that don't reach
-> `OUTPUT`, evaluates value nodes on the CPU and emits an `inkplan`. Content
-> keys are still `null` until dirty hashing lands on Day 2. The
+> **Status: Day 2.** `packages/graph-core` now emits 64-bit FNV-1a Merkle
+> content keys, per-pass tile margins and `fullFrame` barriers, and exposes
+> `DirtyTracker`, dirty-region dilation and tile grid helpers.
+> `packages/shader-lib` adds the shared GLSL ES 3.00 modules, 12 print-FX
+> kernels (all 9 built-in registry kernels plus `oklab_duotone`,
+> `ordered_dither` and `paper_grain_blend`), a typed kernel manifest, and a
+> dual-target assembler (`#version 300 es` / `#version 330 core`). The
 > [roadmap](#roadmap) says when the remaining pieces land.
 
 ---
@@ -139,11 +139,11 @@ npm run typecheck   # tsc --noEmit in every TS workspace
 npm run lint        # lint every workspace
 ```
 
-| Command | Day 1 status |
+| Command | Day 2 status |
 | --- | --- |
-| `npm install` | Works. Installs `packages/graph-core` and its dependencies (`zod`, `typescript`, `vitest`). |
-| `npm test` | Passes. Runs the `graph-core` Vitest suites: schema and registry, the worked two-color Riso example, permutation determinism, every diagnostic code, and cycle reporting. |
-| `npm run typecheck` | Passes. Runs `tsc --noEmit` on `graph-core`'s sources, with no Node types, and again on its tests. |
+| `npm install` | Works. Installs `packages/graph-core` (`zod`) and `packages/shader-lib` (zero runtime dependencies), plus shared dev tools (`typescript`, `vitest`). |
+| `npm test` | Passes. Runs 264 Vitest tests: 240 in `graph-core` (schema, registry, compiler, content keys, `DirtyTracker`, tile margins) and 24 in `shader-lib` (manifest, validator, byte-identical dual-target assembly). |
+| `npm run typecheck` | Passes. Runs `tsc --noEmit` across `graph-core` (main, test) and `shader-lib` (main, browser-only, test). |
 | `npm run lint` | No-op for now. No workspace defines a `lint` script yet. |
 
 Root scripts pass `--workspaces --if-present`, so a package that doesn't
