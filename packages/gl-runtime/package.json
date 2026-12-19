@@ -1,0 +1,37 @@
+{
+  "name": "@inkgraph/gl-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "description": "INKGRAPH WebGL2 runtime: pass liveness, FBO pooling and aliasing, LRU tile cache and ping-pong scheduling.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build:deps": "tsc -p ../graph-core/tsconfig.json && tsc -p ../shader-lib/tsconfig.json",
+    "pretypecheck": "npm run build:deps",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
+    "pretest": "npm run build:deps",
+    "test": "vitest run",
+    "prebuild": "npm run build:deps",
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -rf dist *.tsbuildinfo"
+  },
+  "dependencies": {
+    "@inkgraph/graph-core": "*",
+    "@inkgraph/shader-lib": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
