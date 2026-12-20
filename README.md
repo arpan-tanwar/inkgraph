@@ -16,17 +16,21 @@ drives two front-ends that run the **same GLSL ES 3.00 kernels**:
 
 Same graph in, same pixels out, in the browser or on a render box.
 
-> **Status: Day 3.** `packages/gl-runtime` now executes plans on WebGL2:
-> `ProgramCache` compiles every kernel against one shared fullscreen-triangle
-> vertex shader and uploads uniforms with their manifest GLSL types, and
-> `InkGraphRenderer` runs a plan full-frame (with linear-scan FBO aliasing) or
-> one 256 px tile at a time, with margin-padded tiles, ping-pong `dot_gain`,
-> cropped `fullFrame` barriers, the byte-budgeted LRU tile cache, raw sRGB
-> image uploads and context-loss recovery. In headless Chrome on a real GPU
-> (ANGLE Metal), tiled and full-frame renders of `two-color-riso` and
-> `dot_gain` match pixel for pixel, edge tiles included. Days 1 and 2 shipped
-> `graph-core` (IR, DAG compiler, content keys, tile margins) and
-> `shader-lib` (12 GLSL ES 3.00 kernels, manifest, dual-target assembler).
+> **Status: Day 4.** `apps/studio` is now a working print-press
+> workstation. The **Darkroom Viewport** runs `InkGraphRenderer` on a real
+> WebGL2 canvas in `FULL` mode (one full-frame render blitted to screen) or
+> `TILED` mode (every 256 px tile from the LRU tile cache, blitted into place
+> on the GPU), with a draggable **Split-Wipe Loupe** (raw plate | press
+> output), `BYPASS`, pixelated zoom up to 400%, drag-and-drop PNG/JPEG/WebP
+> plates and a live **OKLab Pixel Probe** (RAW vs OUT, pinnable). The
+> **Telemetry Bar** shows plan generation, render time, FPS, FBO pool, tile
+> cache and float-format status, and exports the graph as `.inkgraph.json`
+> or the upright frame as `.png`. The **Quick Patch Deck** edits each
+> preset's live controls and lists the compiled passes with the nodes the
+> last edit dirtied. In headless Chrome (ANGLE Metal), tiled and full-frame
+> output of `02_RISO_DOT_GAIN` match pixel for pixel, and the exported PNG
+> matches the canvas byte for byte. Days 1 to 3 shipped `graph-core`,
+> `shader-lib` and `gl-runtime`.
 > The [roadmap](#roadmap) says when the remaining pieces land.
 
 ---
@@ -143,11 +147,13 @@ npm run typecheck   # tsc --noEmit in every TS workspace
 npm run lint        # lint every workspace
 ```
 
-| Command | Day 3 status |
+| Command | Day 4 status |
 | --- | --- |
-| `npm install` | Works. Installs `packages/graph-core` (`zod`), `packages/shader-lib` (zero runtime dependencies) and `packages/gl-runtime` (depends only on the two workspace packages), plus shared dev tools (`typescript`, `vitest`). |
-| `npm test` | Passes. Runs 355 Vitest tests: 240 in `graph-core` (schema, registry, compiler, content keys, `DirtyTracker`, tile margins), 24 in `shader-lib` (manifest, validator, byte-identical dual-target assembly) and 91 in `gl-runtime` (liveness, FBO pool and aliasing, LRU tile cache, ping-pong, `ProgramCache`, `InkGraphRenderer` against a recording WebGL2 mock). |
-| `npm run typecheck` | Passes. Runs `tsc --noEmit` across `graph-core` (main, test), `shader-lib` (main, browser-only, test) and `gl-runtime` (main, test). |
+| `npm install` | Works. Installs `packages/graph-core` (`zod`), `packages/shader-lib` (zero runtime dependencies), `packages/gl-runtime` (depends only on the two workspace packages) and `apps/studio` (`react`, `react-dom` and the three workspace packages; Vite and `@vitejs/plugin-react` as dev tools), plus shared dev tools (`typescript`, `vitest`). |
+| `npm test` | Passes. Runs 457 Vitest tests: 240 in `graph-core` (schema, registry, compiler, content keys, `DirtyTracker`, tile margins), 24 in `shader-lib` (manifest, validator, byte-identical dual-target assembly), 91 in `gl-runtime` (liveness, FBO pool and aliasing, LRU tile cache, ping-pong, `ProgramCache`, `InkGraphRenderer` against a recording WebGL2 mock) and 102 in `studio` (OKLab probe math, presets and control updates, sample plates, shader parity, PNG row flip and graph JSON export, image sources). |
+| `npm run typecheck` | Passes. Runs `tsc --noEmit` across `graph-core` (main, test), `shader-lib` (main, browser-only, test), `gl-runtime` (main, test) and `studio` (app, test). |
+| `npm run build --workspaces --if-present` | Passes. Emits `dist/` for the three packages and a production Vite bundle of the studio in `apps/studio/dist/`. |
+| `npm run dev --workspace=@inkgraph/studio` | Starts the studio on Vite's dev server (port 5173, or the next free port). Needs a browser with WebGL2. |
 | `npm run lint` | No-op for now. No workspace defines a `lint` script yet. |
 
 Root scripts pass `--workspaces --if-present`, so a package that doesn't
