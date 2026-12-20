@@ -12,6 +12,13 @@
  * - `drawArrays` throws on a feedback loop: the texture attached to the bound
  *   draw framebuffer is also bound to a texture unit.
  * - Calls on deleted objects throw, so use-after-delete bugs fail loudly.
+ * - `getUniformLocation` parses the `uniform` declarations of the attached
+ *   shaders, and `uniform*` calls throw unless the setter matches the
+ *   declared GLSL type and the location belongs to the current program.
+ * - `blitFramebuffer` checks bounds, matching formats and read != draw;
+ *   `readPixels` checks the format/type combination against the attachment.
+ * - A fragment source containing `INKGRAPH_MOCK_COMPILE_ERROR` fails to
+ *   compile; `failLink = true` makes every link fail.
  *
  * Enum values match the WebGL2 spec.
  */
@@ -44,7 +51,25 @@ export const GL = {
   COMPILE_STATUS: 0x8b81,
   LINK_STATUS: 0x8b82,
   MAX_TEXTURE_SIZE: 0x0d33,
+  NONE: 0,
+  RGBA: 0x1908,
+  UNSIGNED_BYTE: 0x1401,
+  FLOAT: 0x1406,
+  COLOR_BUFFER_BIT: 0x4000,
+  UNPACK_ALIGNMENT: 0x0cf5,
+  UNPACK_FLIP_Y_WEBGL: 0x9240,
+  UNPACK_PREMULTIPLY_ALPHA_WEBGL: 0x9241,
+  UNPACK_COLORSPACE_CONVERSION_WEBGL: 0x9243,
+  BROWSER_DEFAULT_WEBGL: 0x9244,
+  BLEND: 0x0be2,
+  CULL_FACE: 0x0b44,
+  DEPTH_TEST: 0x0b71,
+  STENCIL_TEST: 0x0b90,
+  SCISSOR_TEST: 0x0c11,
 } as const;
+
+/** The compile-failure trigger understood by the mock's `compileShader`. */
+export const MOCK_COMPILE_ERROR_TOKEN = "INKGRAPH_MOCK_COMPILE_ERROR";
 
 const COLOR_RENDERABLE_CORE = new Set<number>([GL.RGBA8, GL.R8]);
 const FLOAT_FORMATS = new Set<number>([GL.RGBA16F, GL.RGBA32F]);
@@ -88,6 +113,10 @@ export interface MockProgram {
   deleted: boolean;
   readonly shaders: MockShader[];
   linked: boolean;
+  readonly locations: Map<string, MockUniformLocation | null>;
+  readonly uniformValues: Map<string, UniformRecord>;
+  /** Source of the fragment shader at successful link time (it may be detached afterwards). */
+  linkedFragmentSource: string | null;
 }
 
 export interface MockVertexArray {
@@ -96,12 +125,65 @@ export interface MockVertexArray {
   deleted: boolean;
 }
 
+/** A declared uniform found by parsing the program's shader sources. */
+export interface MockUniformLocation {
+  readonly kind: "uniformLocation";
+  readonly program: MockProgram;
+  readonly name: string;
+  /** GLSL type as declared, e.g. `vec4` or `sampler2D`. */
+  readonly type: string;
+  readonly arrayLength: number | undefined;
+}
+
+/** The last value set for one uniform: which setter, with which numbers. */
+export interface UniformRecord {
+  readonly setter: "uniform1f" | "uniform1i" | "uniform2f" | "uniform4f" | "uniform4fv";
+  readonly type: string;
+  readonly values: readonly number[];
+}
+
+export interface TexSubImageCall {
+  readonly texture: MockTexture;
+  readonly width: number;
+  readonly height: number;
+  readonly format: number;
+  readonly type: number;
+  /** `pixelStorei` state at upload time. */
+  readonly pixelStore: ReadonlyMap<number, number | boolean>;
+  readonly source: unknown;
+}
+
+export interface BlitRecord {
+  readonly read: MockFramebuffer;
+  readonly draw: MockFramebuffer | null;
+  readonly src: readonly [number, number, number, number];
+  readonly dst: readonly [number, number, number, number];
+  readonly mask: number;
+  readonly filter: number;
+}
+
+export interface ClearRecord {
+  readonly framebuffer: MockFramebuffer | null;
+  readonly color: readonly [number, number, number, number];
+}
+
+export interface ReadPixelsRecord {
+  readonly framebuffer: MockFramebuffer;
+  readonly rect: readonly [number, number, number, number];
+  readonly format: number;
+  readonly type: number;
+}
+
 export interface DrawRecord {
   readonly framebuffer: MockFramebuffer | null;
   readonly target: MockTexture | null;
   /** Textures bound to units at draw time, by unit index. */
   readonly sampled: ReadonlyMap<number, MockTexture>;
   readonly program: MockProgram | null;
+  readonly viewport: readonly [number, number, number, number];
+  readonly vertexArray: MockVertexArray | null;
+  /** Snapshot of the current program's uniform values at draw time. */
+  readonly uniforms: ReadonlyMap<string, UniformRecord>;
 }
 
 export interface MockGlOptions {
@@ -110,6 +192,8 @@ export interface MockGlOptions {
   /** Report every framebuffer as incomplete (allocation failure tests). */
   readonly forceIncompleteFramebuffers?: boolean;
   readonly maxTextureSize?: number;
+  readonly drawingBufferWidth?: number;
+  readonly drawingBufferHeight?: number;
 }
 
 /** The recording mock. Cast with {@link asGl} where a `WebGL2RenderingContext` is expected. */
@@ -142,10 +226,31 @@ export class MockWebGL2 {
   readonly COMPILE_STATUS = GL.COMPILE_STATUS;
   readonly LINK_STATUS = GL.LINK_STATUS;
   readonly MAX_TEXTURE_SIZE = GL.MAX_TEXTURE_SIZE;
+  readonly NONE = GL.NONE;
+  readonly RGBA = GL.RGBA;
+  readonly UNSIGNED_BYTE = GL.UNSIGNED_BYTE;
+  readonly FLOAT = GL.FLOAT;
+  readonly COLOR_BUFFER_BIT = GL.COLOR_BUFFER_BIT;
+  readonly UNPACK_ALIGNMENT = GL.UNPACK_ALIGNMENT;
+  readonly UNPACK_FLIP_Y_WEBGL = GL.UNPACK_FLIP_Y_WEBGL;
+  readonly UNPACK_PREMULTIPLY_ALPHA_WEBGL = GL.UNPACK_PREMULTIPLY_ALPHA_WEBGL;
+  readonly UNPACK_COLORSPACE_CONVERSION_WEBGL = GL.UNPACK_COLORSPACE_CONVERSION_WEBGL;
+  readonly BROWSER_DEFAULT_WEBGL = GL.BROWSER_DEFAULT_WEBGL;
+  readonly BLEND = GL.BLEND;
+  readonly CULL_FACE = GL.CULL_FACE;
+  readonly DEPTH_TEST = GL.DEPTH_TEST;
+  readonly STENCIL_TEST = GL.STENCIL_TEST;
+  readonly SCISSOR_TEST = GL.SCISSOR_TEST;
 
   colorBufferFloat: boolean;
   forceIncompleteFramebuffers: boolean;
+  /** Make every `linkProgram` fail. */
+  failLink = false;
+  /** Set by `loseContext()`; `isContextLost()` reports it. */
+  lost = false;
   readonly maxTextureSize: number;
+  drawingBufferWidth: number;
+  drawingBufferHeight: number;
 
   readonly textures: MockTexture[] = [];
   readonly framebuffers: MockFramebuffer[] = [];
@@ -158,6 +263,14 @@ export class MockWebGL2 {
   readonly calls: string[] = [];
   /** Extension names requested via `getExtension`, in order. */
   readonly extensionRequests: string[] = [];
+  readonly texSubImageCalls: TexSubImageCall[] = [];
+  readonly blits: BlitRecord[] = [];
+  readonly clears: ClearRecord[] = [];
+  readonly readPixelsCalls: ReadPixelsRecord[] = [];
+  /** Current `pixelStorei` state. */
+  readonly pixelStore = new Map<number, number | boolean>();
+  /** Capabilities currently enabled via `enable`. */
+  readonly enabled = new Set<number>();
 
   #nextId = 1;
   #extensionsEnabled = new Set<string>();
@@ -167,11 +280,41 @@ export class MockWebGL2 {
   #readFramebuffer: MockFramebuffer | null = null;
   #program: MockProgram | null = null;
   #vertexArray: MockVertexArray | null = null;
+  #viewport: readonly [number, number, number, number] = [0, 0, 0, 0];
+  #clearColor: readonly [number, number, number, number] = [0, 0, 0, 0];
 
   constructor(options: MockGlOptions = {}) {
     this.colorBufferFloat = options.colorBufferFloat ?? true;
     this.forceIncompleteFramebuffers = options.forceIncompleteFramebuffers ?? false;
     this.maxTextureSize = options.maxTextureSize ?? 16384;
+    this.drawingBufferWidth = options.drawingBufferWidth ?? 300;
+    this.drawingBufferHeight = options.drawingBufferHeight ?? 150;
+  }
+
+  /** Simulate `WEBGL_lose_context.loseContext()`: `isContextLost()` turns true. */
+  loseContext(): void {
+    this.lost = true;
+  }
+
+  /** Simulate a restore. Real contexts invalidate every handle; tests create new ones afterwards. */
+  restoreContext(): void {
+    this.lost = false;
+  }
+
+  get liveShaders(): MockShader[] {
+    return this.shaders.filter((x) => !x.deleted);
+  }
+
+  get livePrograms(): MockProgram[] {
+    return this.programs.filter((x) => !x.deleted);
+  }
+
+  get liveVertexArrays(): MockVertexArray[] {
+    return this.vertexArrays.filter((x) => !x.deleted);
+  }
+
+  get currentProgram(): MockProgram | null {
+    return this.#program;
   }
 
   // --- Inspection helpers ---------------------------------------------------
@@ -235,7 +378,22 @@ export class MockWebGL2 {
   }
 
   isContextLost(): boolean {
-    return false;
+    return this.lost;
+  }
+
+  enable(cap: number): void {
+    this.calls.push("enable");
+    this.enabled.add(cap);
+  }
+
+  disable(cap: number): void {
+    this.calls.push("disable");
+    this.enabled.delete(cap);
+  }
+
+  pixelStorei(pname: number, param: number | boolean): void {
+    this.calls.push("pixelStorei");
+    this.pixelStore.set(pname, param);
   }
 
   // --- Textures -------------------------------------------------------------
@@ -280,6 +438,34 @@ export class MockWebGL2 {
     }
     tex.storage = { levels, internalFormat, width, height };
     this.texStorageCalls.push({ texture: tex, target, levels, internalFormat, width, height });
+  }
+
+  texSubImage2D(target: number, level: number, x: number, y: number, ...rest: unknown[]): void {
+    this.calls.push("texSubImage2D");
+    const tex = this.#requireBoundTexture(target, "texSubImage2D");
+    if (tex.storage === null) throw new Error(`texSubImage2D: texture #${tex.id} has no storage`);
+    if (level !== 0) throw new Error("texSubImage2D: only level 0 is mocked");
+    let width: number;
+    let height: number;
+    let format: number;
+    let type: number;
+    let source: unknown;
+    if (rest.length === 5) {
+      [width, height, format, type, source] = rest as [number, number, number, number, unknown];
+      const view = source as ArrayBufferView | null;
+      if (view !== null && view.byteLength !== width * height * 4) {
+        throw new Error(`texSubImage2D: ${view.byteLength} bytes for ${width}x${height} RGBA`);
+      }
+    } else {
+      [format, type, source] = rest as [number, number, unknown];
+      const s = source as { width: number; height: number };
+      width = s.width;
+      height = s.height;
+    }
+    if (x < 0 || y < 0 || x + width > tex.storage.width || y + height > tex.storage.height) {
+      throw new Error(`texSubImage2D: region exceeds ${tex.storage.width}x${tex.storage.height}`);
+    }
+    this.texSubImageCalls.push({ texture: tex, width, height, format, type, pixelStore: new Map(this.pixelStore), source });
   }
 
   texParameteri(target: number, pname: number, param: number): void {
@@ -354,7 +540,7 @@ export class MockWebGL2 {
   compileShader(shader: MockShader): void {
     this.calls.push("compileShader");
     this.#assertAlive(shader, "compileShader");
-    shader.compiled = shader.source.startsWith("#version 300 es");
+    shader.compiled = shader.source.startsWith("#version 300 es") && !shader.source.includes(MOCK_COMPILE_ERROR_TOKEN);
   }
 
   getShaderParameter(shader: MockShader, pname: number): unknown {
@@ -362,7 +548,12 @@ export class MockWebGL2 {
   }
 
   getShaderInfoLog(shader: MockShader): string {
-    return shader.compiled ? "" : "ERROR: 0:1: missing #version 300 es";
+    if (shader.compiled) return "";
+    if (shader.source.includes(MOCK_COMPILE_ERROR_TOKEN)) {
+      const line = shader.source.slice(0, shader.source.indexOf(MOCK_COMPILE_ERROR_TOKEN)).split("\n").length;
+      return `ERROR: 0:${line}: '${MOCK_COMPILE_ERROR_TOKEN}' : syntax error`;
+    }
+    return "ERROR: 0:1: missing #version 300 es";
   }
 
   deleteShader(shader: MockShader | null): void {
@@ -374,7 +565,16 @@ export class MockWebGL2 {
 
   createProgram(): MockProgram {
     this.calls.push("createProgram");
-    const program: MockProgram = { kind: "program", id: this.#nextId++, deleted: false, shaders: [], linked: false };
+    const program: MockProgram = {
+      kind: "program",
+      id: this.#nextId++,
+      deleted: false,
+      shaders: [],
+      linked: false,
+      locations: new Map(),
+      uniformValues: new Map(),
+      linkedFragmentSource: null,
+    };
     this.programs.push(program);
     return program;
   }
@@ -385,10 +585,68 @@ export class MockWebGL2 {
     program.shaders.push(shader);
   }
 
+  detachShader(program: MockProgram, shader: MockShader): void {
+    this.calls.push("detachShader");
+    this.#assertAlive(program, "detachShader");
+    const i = program.shaders.indexOf(shader);
+    if (i < 0) throw new Error(`detachShader: shader #${shader.id} is not attached to program #${program.id}`);
+    program.shaders.splice(i, 1);
+  }
+
   linkProgram(program: MockProgram): void {
     this.calls.push("linkProgram");
     this.#assertAlive(program, "linkProgram");
-    program.linked = program.shaders.length === 2 && program.shaders.every((s) => s.compiled);
+    program.linked = !this.failLink && program.shaders.length === 2 && program.shaders.every((s) => s.compiled);
+    if (program.linked) {
+      program.linkedFragmentSource = program.shaders.find((x) => x.type === GL.FRAGMENT_SHADER)?.source ?? null;
+      // Record the declared uniforms now, like a real linker; shaders may be detached afterwards.
+      const re = /\buniform\s+(?:(?:highp|mediump|lowp)\s+)?([A-Za-z_][A-Za-z0-9_]*)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\[\s*(\d+)\s*\])?\s*;/g;
+      for (const shader of program.shaders) {
+        const code = shader.source.replace(/\/\/[^\n]*/g, "");
+        for (const m of code.matchAll(re)) {
+          const [, type, name, len] = m as unknown as [string, string, string, string | undefined];
+          program.locations.set(name, {
+            kind: "uniformLocation",
+            program,
+            name,
+            type,
+            arrayLength: len === undefined ? undefined : Number.parseInt(len, 10),
+          });
+        }
+      }
+    }
+  }
+
+  getUniformLocation(program: MockProgram, name: string): MockUniformLocation | null {
+    this.calls.push("getUniformLocation");
+    this.#assertAlive(program, "getUniformLocation");
+    if (!program.linked) throw new Error(`getUniformLocation: program #${program.id} is not linked`);
+    return program.locations.get(name) ?? null;
+  }
+
+  uniform1f(loc: MockUniformLocation | null, x: number): void {
+    this.#setUniform("uniform1f", loc, [x], ["float"]);
+  }
+
+  uniform1i(loc: MockUniformLocation | null, x: number): void {
+    if (!Number.isInteger(x)) throw new Error(`uniform1i: ${x} is not an integer`);
+    this.#setUniform("uniform1i", loc, [x], ["int", "sampler2D"]);
+  }
+
+  uniform2f(loc: MockUniformLocation | null, x: number, y: number): void {
+    this.#setUniform("uniform2f", loc, [x, y], ["vec2"]);
+  }
+
+  uniform4f(loc: MockUniformLocation | null, x: number, y: number, z: number, w: number): void {
+    this.#setUniform("uniform4f", loc, [x, y, z, w], ["vec4"]);
+  }
+
+  uniform4fv(loc: MockUniformLocation | null, data: Float32Array | readonly number[]): void {
+    if (data.length === 0 || data.length % 4 !== 0) throw new Error(`uniform4fv: length ${data.length} is not a positive multiple of 4`);
+    if (loc !== null && data.length > 4 * (loc.arrayLength ?? 1)) {
+      throw new Error(`uniform4fv: ${data.length} floats exceed ${loc.name}[${loc.arrayLength ?? 1}]`);
+    }
+    this.#setUniform("uniform4fv", loc, [...data], ["vec4"]);
   }
 
   getProgramParameter(program: MockProgram, pname: number): unknown {
@@ -434,8 +692,68 @@ export class MockWebGL2 {
     if (this.#vertexArray === vao) this.#vertexArray = null;
   }
 
-  viewport(_x: number, _y: number, _w: number, _h: number): void {
+  viewport(x: number, y: number, w: number, h: number): void {
     this.calls.push("viewport");
+    this.#viewport = [x, y, w, h];
+  }
+
+  clearColor(r: number, g: number, b: number, a: number): void {
+    this.calls.push("clearColor");
+    this.#clearColor = [r, g, b, a];
+  }
+
+  clear(mask: number): void {
+    this.calls.push("clear");
+    if (mask !== GL.COLOR_BUFFER_BIT) throw new Error("clear: only COLOR_BUFFER_BIT is mocked");
+    this.clears.push({ framebuffer: this.#drawFramebuffer, color: this.#clearColor });
+  }
+
+  blitFramebuffer(
+    sx0: number,
+    sy0: number,
+    sx1: number,
+    sy1: number,
+    dx0: number,
+    dy0: number,
+    dx1: number,
+    dy1: number,
+    mask: number,
+    filter: number,
+  ): void {
+    this.calls.push("blitFramebuffer");
+    const read = this.#readFramebuffer;
+    const draw = this.#drawFramebuffer;
+    if (read === null) throw new Error("blitFramebuffer: no read framebuffer bound");
+    const src = read.colorAttachment;
+    if (src === null || src.storage === null) throw new Error("blitFramebuffer: read framebuffer has no attachment");
+    if (draw !== null && draw.colorAttachment === src) throw new Error("blitFramebuffer: read and draw images are the same (feedback)");
+    const inBounds = (s: { width: number; height: number }, x0: number, y0: number, x1: number, y1: number): boolean =>
+      x0 >= 0 && y0 >= 0 && x1 <= s.width && y1 <= s.height && x1 > x0 && y1 > y0;
+    if (!inBounds(src.storage, sx0, sy0, sx1, sy1)) throw new Error(`blitFramebuffer: source rect out of bounds`);
+    if (draw !== null) {
+      const dst = draw.colorAttachment;
+      if (dst === null || dst.storage === null) throw new Error("blitFramebuffer: draw framebuffer has no attachment");
+      if (!inBounds(dst.storage, dx0, dy0, dx1, dy1)) throw new Error(`blitFramebuffer: destination rect out of bounds`);
+      if (FLOAT_FORMATS.has(src.storage.internalFormat) !== FLOAT_FORMATS.has(dst.storage.internalFormat)) {
+        throw new Error("blitFramebuffer: float and fixed-point formats cannot be blitted into each other");
+      }
+    }
+    this.blits.push({ read, draw, src: [sx0, sy0, sx1, sy1], dst: [dx0, dy0, dx1, dy1], mask, filter });
+  }
+
+  readPixels(x: number, y: number, w: number, h: number, format: number, type: number, dst: ArrayBufferView): void {
+    this.calls.push("readPixels");
+    const fb = this.#readFramebuffer;
+    if (fb === null) throw new Error("readPixels: reading the default framebuffer is not mocked");
+    const tex = fb.colorAttachment;
+    if (tex === null || tex.storage === null) throw new Error("readPixels: no attachment");
+    if (format !== GL.RGBA) throw new Error("readPixels: only RGBA is mocked");
+    const wanted = FLOAT_FORMATS.has(tex.storage.internalFormat) ? GL.FLOAT : GL.UNSIGNED_BYTE;
+    if (type !== wanted) throw new Error(`readPixels: type 0x${type.toString(16)} is invalid for this attachment`);
+    const bytesPer = type === GL.FLOAT ? 16 : 4;
+    if (dst.byteLength !== w * h * bytesPer) throw new Error(`readPixels: destination has ${dst.byteLength} bytes, need ${w * h * bytesPer}`);
+    if (x < 0 || y < 0 || x + w > tex.storage.width || y + h > tex.storage.height) throw new Error("readPixels: rect out of bounds");
+    this.readPixelsCalls.push({ framebuffer: fb, rect: [x, y, w, h], format, type });
   }
 
   // --- Drawing ----------------------------------------------------------------
@@ -452,10 +770,22 @@ export class MockWebGL2 {
       target: fb?.colorAttachment ?? null,
       sampled: new Map(this.#unitBindings),
       program: this.#program,
+      viewport: this.#viewport,
+      vertexArray: this.#vertexArray,
+      uniforms: new Map(this.#program?.uniformValues ?? []),
     });
   }
 
   // ---------------------------------------------------------------------------
+
+  #setUniform(setter: UniformRecord["setter"], loc: MockUniformLocation | null, values: number[], types: readonly string[]): void {
+    this.calls.push(setter);
+    if (loc === null) return; // like GL: a null location is silently ignored
+    if (this.#program !== loc.program) throw new Error(`${setter}: location ${loc.name} belongs to program #${loc.program.id}, not the current program`);
+    if (!types.includes(loc.type)) throw new Error(`${setter}: ${loc.name} is declared ${loc.type}`);
+    if (!values.every(Number.isFinite)) throw new Error(`${setter}: non-finite value for ${loc.name}`);
+    loc.program.uniformValues.set(loc.name, { setter, type: loc.type, values });
+  }
 
   #boundFramebuffer(target: number): MockFramebuffer | null {
     return target === GL.READ_FRAMEBUFFER ? this.#readFramebuffer : this.#drawFramebuffer;
@@ -486,3 +816,6 @@ export function texOf(handle: WebGLTexture): MockTexture {
 export function fbOf(handle: WebGLFramebuffer): MockFramebuffer {
   return handle as unknown as MockFramebuffer;
 }
+
+/** Alias under the DOM-style name. */
+export { MockWebGL2 as MockWebGL2RenderingContext };
