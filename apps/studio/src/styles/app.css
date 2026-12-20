@@ -1,66 +1,56 @@
-/* Stage 1 boot panel. Replaced by the full studio layout in Stage 2. */
-.boot {
+/*
+ * Studio layout: the drafting desk. Telemetry bar on top, the darkroom bezel
+ * and the quick patch deck side by side below, filling the viewport on
+ * desktop and stacking on narrower screens. Requires tokens.css + base.css.
+ */
+:root {
+  --deck-width: 336px;
+  --desk-gap: var(--space-4);
+}
+
+.studio {
   min-height: 100dvh;
   display: grid;
-  grid-template-rows: auto 1fr;
-  gap: var(--space-6);
-  padding: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
 }
 
-.boot__bezel {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-3) var(--space-4);
-}
-
-.boot__status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.boot__panel {
-  align-self: start;
-  justify-self: center;
-  width: min(720px, 100%);
-  padding: var(--space-5);
-}
-
-.boot__kicker {
-  color: var(--ink-muted);
-}
-
-.boot__title {
-  margin-block: var(--space-3) var(--space-5);
-  font-size: clamp(2.25rem, 8vw, 4.5rem);
-}
-
-.boot__checks {
+.studio__main {
   display: grid;
-  gap: var(--space-3);
-  border-top: var(--border);
-  padding-top: var(--space-4);
+  grid-template-columns: minmax(0, 1fr) var(--deck-width);
+  gap: calc(var(--desk-gap) + 4px);
+  padding: calc(var(--desk-gap) + 4px) calc(var(--desk-gap) + 8px) calc(var(--desk-gap) + 10px) var(--desk-gap);
+  min-height: 0;
 }
 
-.boot__check {
-  display: grid;
-  grid-template-columns: auto 9.5rem 1fr;
-  align-items: center;
-  gap: var(--space-3);
+@media (min-width: 1081px) {
+  .studio {
+    height: 100dvh;
+  }
 }
 
-.boot__detail {
-  color: var(--ink-muted);
-  overflow-wrap: anywhere;
+@media (max-width: 1080px) {
+  .studio__main {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-3) var(--space-4) var(--space-5) var(--space-3);
+  }
+
+  .darkroom {
+    height: max(440px, 72dvh);
+  }
+
+  .deck {
+    max-height: none;
+  }
 }
 
 @media (max-width: 560px) {
-  .boot__check {
-    grid-template-columns: auto 1fr;
+  .studio__main {
+    padding: var(--space-3) var(--space-4) var(--space-5) var(--space-3);
+    gap: var(--space-4);
   }
 
-  .boot__detail {
-    grid-column: 2;
+  .darkroom {
+    height: max(380px, 64dvh);
   }
 }
