@@ -1,0 +1,277 @@
+/*
+ * RISO-HW // POCKET PRESS base layer: reset, paper drafting bed with
+ * registration crosshairs, and tactile hardware utilities.
+ * Requires tokens.css.
+ */
+
+/* --- Reset --- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+h1,
+h2,
+h3,
+h4,
+p,
+figure,
+blockquote,
+dl,
+dd,
+ul,
+ol {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100dvh;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+
+  /*
+   * Drafting bed: a "+" registration mark every --grid-pitch. Each conic
+   * gradient paints one solid rectangle in the top-left corner of its tile
+   * (the quadrant before the 75% stop), so two layers make a crisp
+   * 1px-stroke crosshair with no blur and no image asset.
+   */
+  background-image:
+    conic-gradient(at 1px var(--grid-mark), transparent 75%, var(--paper-grid) 0),
+    conic-gradient(at var(--grid-mark) 1px, transparent 75%, var(--paper-grid) 0);
+  background-size:
+    var(--grid-pitch) var(--grid-pitch),
+    var(--grid-pitch) var(--grid-pitch);
+  background-position:
+    calc(var(--grid-pitch) / 2) calc(var(--grid-pitch) / 2 - 3px),
+    calc(var(--grid-pitch) / 2 - 3px) calc(var(--grid-pitch) / 2);
+}
+
+img,
+canvas,
+svg,
+video {
+  display: block;
+  max-width: 100%;
+}
+
+canvas {
+  image-rendering: pixelated;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+a {
+  color: var(--spot-blue);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+::selection {
+  background: var(--spot-fluoro);
+  color: var(--ink);
+}
+
+/* --- Focus: Cobalt Riso ring, keyboard only --- */
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* --- Type utilities --- */
+.hw-label {
+  font-family: var(--font-pixel);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.hw-mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.hw-display {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 0.95;
+}
+
+/* --- Surfaces --- */
+.hw-panel {
+  background: var(--paper-raised);
+  border: var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+}
+
+.hw-bezel {
+  background: var(--bezel);
+  color: var(--bezel-text);
+  border: var(--border);
+  border-radius: var(--radius);
+}
+
+.hw-bezel-panel {
+  background: var(--bezel-panel);
+  border: var(--border-bezel);
+}
+
+/* --- Mechanical buttons: hard offset shadow, compresses to 0 0 when pressed --- */
+.hw-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: var(--space-2) var(--space-4);
+  background: var(--paper-raised);
+  color: var(--ink);
+  border: var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  font-family: var(--font-pixel);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  line-height: 1;
+  user-select: none;
+  transform: translate(0, 0);
+  transition:
+    transform var(--dur-press) var(--ease-press),
+    box-shadow var(--dur-press) var(--ease-press);
+}
+
+.hw-btn:hover {
+  background: var(--paper);
+}
+
+.hw-btn:active,
+.hw-btn[aria-pressed="true"] {
+  transform: translate(4px, 4px);
+  box-shadow: var(--shadow-none);
+}
+
+.hw-btn--sm {
+  min-height: 28px;
+  padding: var(--space-1) var(--space-3);
+  box-shadow: var(--shadow-sm);
+}
+
+.hw-btn--sm:active,
+.hw-btn--sm[aria-pressed="true"] {
+  transform: translate(2px, 2px);
+}
+
+.hw-btn--red {
+  background: var(--spot-red);
+  color: var(--ink);
+}
+
+.hw-btn--red:hover {
+  background: var(--spot-red);
+  filter: brightness(1.05);
+}
+
+.hw-btn--blue {
+  background: var(--spot-blue);
+  color: var(--paper-raised);
+}
+
+.hw-btn--blue:hover {
+  background: var(--spot-blue);
+  filter: brightness(1.1);
+}
+
+.hw-btn:disabled {
+  background: var(--paper);
+  color: var(--ink-muted);
+  box-shadow: var(--shadow-none);
+  transform: translate(4px, 4px);
+  filter: none;
+}
+
+/* --- Status LED: fluoro means live / dirty / on press --- */
+.hw-led {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: var(--border);
+  background: var(--bezel-line);
+}
+
+.hw-led[data-state="live"] {
+  background: var(--spot-fluoro);
+}
+
+.hw-led[data-state="error"] {
+  background: var(--spot-red);
+}
+
+/* --- Accessibility helpers --- */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

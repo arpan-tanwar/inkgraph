@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "noEmit": true,
+    "types": ["node", "vite/client"]
+  },
+  "include": ["src/lib", "tests", "vitest.config.ts", "vite.config.ts"]
+}

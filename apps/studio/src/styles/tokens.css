@@ -1,0 +1,73 @@
+/*
+ * RISO-HW // POCKET PRESS design tokens.
+ *
+ * The studio is a piece of print-shop hardware: an archival paper bed, a
+ * matte black bezel, 2px ink borders and hard offset shadows. Each spot
+ * color carries exactly one meaning (README "Design language"):
+ *   --spot-red     primary action, selection, error state
+ *   --spot-blue    wires, links, focus rings
+ *   --spot-fluoro  live / dirty / "on press" indicators (sparingly)
+ */
+:root {
+  /* --- Paper bed --- */
+  --paper: #F3EFE6;
+  --paper-raised: #FAF7F0;
+  --paper-grid: #CFC8B8;
+
+  /* --- Ink --- */
+  --ink: #111111;
+  --ink-muted: #524E46;
+
+  /* --- Bezel (dark hardware housing) --- */
+  --bezel: #0E0E0E;
+  --bezel-panel: #171717;
+  --bezel-line: #2C2C2C;
+  --bezel-text: #EAE6DC;
+
+  /* --- Spot inks --- */
+  --spot-red: #FF3B1D;
+  --spot-blue: #1E40FF;
+  --spot-fluoro: #B8FF00;
+
+  /* --- Structure: 2px ink borders, zero-blur offset shadows --- */
+  --border: 2px solid var(--ink);
+  --border-bezel: 2px solid var(--bezel-line);
+  --shadow-sm: 2px 2px 0 var(--ink);
+  --shadow-md: 4px 4px 0 var(--ink);
+  --shadow-lg: 6px 6px 0 var(--ink);
+  --shadow-none: 0 0 0 var(--ink);
+  --radius: 0;
+
+  /* --- Type --- */
+  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-pixel: "Silkscreen", "JetBrains Mono", ui-monospace, monospace;
+
+  --text-xs: 0.6875rem;  /* 11px: switch labels, telemetry */
+  --text-sm: 0.8125rem;  /* 13px: controls */
+  --text-md: 1rem;
+  --text-lg: 1.375rem;
+  --text-xl: 2rem;
+  --tracking-label: 0.08em;
+
+  /* --- Spacing: 4px hardware grid --- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* --- Registration grid on the paper bed --- */
+  --grid-pitch: 24px;
+  --grid-mark: 7px;
+
+  /* --- Focus --- */
+  --focus-ring: 3px solid var(--spot-blue);
+  --focus-offset: 2px;
+
+  /* --- Motion: mechanical, short, no easing flourishes --- */
+  --dur-press: 60ms;
+  --ease-press: steps(2, end);
+}
