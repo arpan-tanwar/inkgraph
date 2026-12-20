@@ -4,6 +4,8 @@
  *
  * Stage 1: pass liveness and checkpoints, pooled render targets with
  * linear-scan aliasing, the LRU tile cache and ping-pong scheduling.
+ * Stage 2: the kernel program cache with typed uniform upload, and
+ * `InkGraphRenderer`, which executes plans full-frame or per tile.
  * Browser-safe: no Node APIs anywhere in this package's `src/`.
  */
 export {
@@ -37,3 +39,26 @@ export type {
 
 export { pingPongWritesOutput, runPingPong } from "./ping-pong.js";
 export type { PingPongOptions, PingPongResult, PingPongStep, ScratchSource } from "./ping-pong.js";
+
+export { ProgramCache, ShaderCompileError } from "./program-cache.js";
+export type {
+  CompiledProgram,
+  ProgramCacheDisposeOptions,
+  ProgramCacheStats,
+  RuntimeUniformValues,
+  ShaderStage,
+  TextureUnitBinding,
+} from "./program-cache.js";
+
+export { InkGraphRenderer } from "./renderer.js";
+export type {
+  ContextEventSource,
+  ImageResourceData,
+  InkGraphRendererOptions,
+  RawImageData,
+  RenderFullFrameOptions,
+  RendererStats,
+  ResourceStats,
+  SetImageResourceOptions,
+  TileResult,
+} from "./renderer.js";

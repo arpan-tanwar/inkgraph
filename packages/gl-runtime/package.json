@@ -2,7 +2,7 @@
   "name": "@inkgraph/gl-runtime",
   "version": "0.1.0",
   "private": true,
-  "description": "INKGRAPH WebGL2 runtime: pass liveness, FBO pooling and aliasing, LRU tile cache and ping-pong scheduling.",
+  "description": "INKGRAPH WebGL2 runtime: kernel program cache, plan renderer (full-frame and tiled), pass liveness, FBO pooling and aliasing, LRU tile cache and ping-pong scheduling.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
