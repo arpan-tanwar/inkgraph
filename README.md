@@ -16,21 +16,26 @@ drives two front-ends that run the **same GLSL ES 3.00 kernels**:
 
 Same graph in, same pixels out, in the browser or on a render box.
 
-> **Status: Day 4.** `apps/studio` is now a working print-press
-> workstation. The **Darkroom Viewport** runs `InkGraphRenderer` on a real
-> WebGL2 canvas in `FULL` mode (one full-frame render blitted to screen) or
-> `TILED` mode (every 256 px tile from the LRU tile cache, blitted into place
-> on the GPU), with a draggable **Split-Wipe Loupe** (raw plate | press
-> output), `BYPASS`, pixelated zoom up to 400%, drag-and-drop PNG/JPEG/WebP
-> plates and a live **OKLab Pixel Probe** (RAW vs OUT, pinnable). The
-> **Telemetry Bar** shows plan generation, render time, FPS, FBO pool, tile
-> cache and float-format status, and exports the graph as `.inkgraph.json`
-> or the upright frame as `.png`. The **Quick Patch Deck** edits each
-> preset's live controls and lists the compiled passes with the nodes the
-> last edit dirtied. In headless Chrome (ANGLE Metal), tiled and full-frame
-> output of `02_RISO_DOT_GAIN` match pixel for pixel, and the exported PNG
-> matches the canvas byte for byte. Days 1 to 3 shipped `graph-core`,
-> `shader-lib` and `gl-runtime`.
+> **Status: Day 5.** `apps/studio` now edits the graph itself. The
+> **Patchbay** is a bespoke node board (HTML cards over an SVG cable layer,
+> no graph library): tactile **NodeCards** with square port jacks colored by
+> type, inline knobs, detent switches and ink chips for each node's key
+> params, a fluoro DIRTY LED, a `BYP` switch on bypassable nodes and a
+> per-node transfer-curve histogram. Drag from an output jack to patch
+> (compatible inputs ring, incompatible ones dim), click a cable to pull it,
+> add nodes from a grouped print-technique catalog, drag cards on a 12 px
+> snap, pan, zoom around the cursor, `AUTO LAYOUT` and `FIT`. Catenary
+> cables land on measured jack centers, march when they feed a dirty node and
+> turn vermilion on an `E_CYCLE`; cards with compiler diagnostics are
+> outlined in red. Every edit (patching, params, moves, bypass) goes through
+> one undo history with coalesced knob turns and drags (`UNDO` / `REDO`,
+> Cmd/Ctrl+Z, Cmd+Shift+Z, Ctrl+Y). A bypassed node is spliced out of the
+> compiled plan while its cables stay on the board. The workbench switches
+> between `DARKROOM`, `SPLIT` and `PATCHBAY` workspaces, and an opt-in `SFX`
+> switch adds Web Audio micro-foley. Day 4 shipped the WebGL2 **Darkroom
+> Viewport** (full-frame and tiled rendering, split-wipe loupe, OKLab pixel
+> probe), the **Telemetry Bar** and the **Quick Patch Deck**; Days 1 to 3
+> shipped `graph-core`, `shader-lib` and `gl-runtime`.
 > The [roadmap](#roadmap) says when the remaining pieces land.
 
 ---
@@ -147,10 +152,10 @@ npm run typecheck   # tsc --noEmit in every TS workspace
 npm run lint        # lint every workspace
 ```
 
-| Command | Day 4 status |
+| Command | Day 5 status |
 | --- | --- |
 | `npm install` | Works. Installs `packages/graph-core` (`zod`), `packages/shader-lib` (zero runtime dependencies), `packages/gl-runtime` (depends only on the two workspace packages) and `apps/studio` (`react`, `react-dom` and the three workspace packages; Vite and `@vitejs/plugin-react` as dev tools), plus shared dev tools (`typescript`, `vitest`). |
-| `npm test` | Passes. Runs 457 Vitest tests: 240 in `graph-core` (schema, registry, compiler, content keys, `DirtyTracker`, tile margins), 24 in `shader-lib` (manifest, validator, byte-identical dual-target assembly), 91 in `gl-runtime` (liveness, FBO pool and aliasing, LRU tile cache, ping-pong, `ProgramCache`, `InkGraphRenderer` against a recording WebGL2 mock) and 102 in `studio` (OKLab probe math, presets and control updates, sample plates, shader parity, PNG row flip and graph JSON export, image sources). |
+| `npm test` | Passes. Runs 580 Vitest tests: 240 in `graph-core` (schema, registry, compiler, content keys, `DirtyTracker`, tile margins), 24 in `shader-lib` (manifest, validator, byte-identical dual-target assembly), 91 in `gl-runtime` (liveness, FBO pool and aliasing, LRU tile cache, ping-pong, `ProgramCache`, `InkGraphRenderer` against a recording WebGL2 mock) and 225 in `studio` (OKLab probe math, presets and control updates, sample plates, shader parity, PNG row flip and graph JSON export, image sources, undo history with coalescing, graph editing and bypass splicing, auto-layout, foley, control math, patchbay view transforms and cable facts). |
 | `npm run typecheck` | Passes. Runs `tsc --noEmit` across `graph-core` (main, test), `shader-lib` (main, browser-only, test), `gl-runtime` (main, test) and `studio` (app, test). |
 | `npm run build --workspaces --if-present` | Passes. Emits `dist/` for the three packages and a production Vite bundle of the studio in `apps/studio/dist/`. |
 | `npm run dev --workspace=@inkgraph/studio` | Starts the studio on Vite's dev server (port 5173, or the next free port). Needs a browser with WebGL2. |
