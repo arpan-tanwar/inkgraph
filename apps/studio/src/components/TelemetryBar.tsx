@@ -1,11 +1,25 @@
 /**
  * Telemetry Bar: the sticky hardware strip across the top of the press.
  * Brand + status LED, live render telemetry in tabular mono cells, and the
- * mechanical action switches (mode, bypass, exports).
+ * mechanical action switches (mode, bypass, exports). A slim workbench row
+ * underneath holds the workspace view switch (DARKROOM | SPLIT | PATCHBAY),
+ * the UNDO / REDO keys with the history depth, and the SFX switch.
  */
 import { memo } from "react";
 
+import { DetentSwitch, type DetentOption } from "./controls";
 import { STATUS_LABEL, formatMiB, formatMs, formatPercent, pad, type FrameTelemetry, type PressStatus, type RenderMode } from "../lib/telemetry";
+
+export type WorkspaceView = "darkroom" | "split" | "patchbay";
+
+const VIEW_OPTIONS: readonly DetentOption<WorkspaceView>[] = [
+  { value: "darkroom", label: "DARKROOM", title: "Full-height darkroom and patch deck" },
+  { value: "split", label: "SPLIT", title: "Darkroom and deck above, patchbay below" },
+  { value: "patchbay", label: "PATCHBAY", title: "Full-size node board" },
+];
+
+const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const MOD = IS_MAC ? "⌘" : "CTRL+";
 
 export interface TelemetryBarProps {
   readonly status: PressStatus;
@@ -20,6 +34,16 @@ export interface TelemetryBarProps {
   readonly onToggleBypass: () => void;
   readonly onExportJson: () => void;
   readonly onExportPng: () => void;
+  readonly view: WorkspaceView;
+  readonly onSetView: (view: WorkspaceView) => void;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  /** Undo steps available / redo steps available. */
+  readonly historyDepth: readonly [number, number];
+  readonly onUndo: () => void;
+  readonly onRedo: () => void;
+  readonly sfx: boolean;
+  readonly onToggleSfx: () => void;
 }
 
 const LED_STATE: Readonly<Record<PressStatus, string>> = {
@@ -43,7 +67,7 @@ function Cell({ label, value, sub, title }: { readonly label: string; readonly v
 }
 
 function TelemetryBarImpl(props: TelemetryBarProps) {
-  const { status, statusDetail, generation, mode, bypass, fps, frame, canExport } = props;
+  const { status, statusDetail, generation, mode, bypass, fps, frame, canExport, view, canUndo, canRedo, historyDepth, sfx } = props;
   const pool = frame?.stats.pool;
   const cache = frame?.stats.cache;
   const fallback = pool?.usingFloatFallback ?? false;
@@ -110,6 +134,48 @@ function TelemetryBarImpl(props: TelemetryBarProps) {
         <button type="button" className="hw-btn hw-btn--sm hw-btn--red" onClick={props.onExportPng} disabled={!canExport}>
           EXPORT .PNG
         </button>
+      </div>
+
+      <div className="telemetry__bench" role="group" aria-label="Workbench">
+        <DetentSwitch label="WORKSPACE" options={VIEW_OPTIONS} value={view} onChange={props.onSetView} className="bench__views" />
+        <p className="bench__hint hw-label" aria-hidden="true">
+          DRAG OUT→IN TO PATCH · CLICK CABLE TO PULL · SPACE+DRAG PAN · WHEEL ZOOM
+        </p>
+        <div className="bench__keys">
+          <button
+            type="button"
+            className="hw-btn hw-btn--sm"
+            onClick={props.onUndo}
+            disabled={!canUndo}
+            title={`Undo (${MOD}Z)`}
+            aria-keyshortcuts={IS_MAC ? "Meta+Z" : "Control+Z"}
+          >
+            ↶ UNDO
+          </button>
+          <button
+            type="button"
+            className="hw-btn hw-btn--sm"
+            onClick={props.onRedo}
+            disabled={!canRedo}
+            title={`Redo (${MOD}${IS_MAC ? "⇧Z" : "Y"})`}
+            aria-keyshortcuts={IS_MAC ? "Meta+Shift+Z" : "Control+Y"}
+          >
+            REDO ↷
+          </button>
+          <span className="bench__depth hw-mono" title="Undo steps / redo steps">
+            H {pad(historyDepth[0], 2)}/{pad(historyDepth[1], 2)}
+          </span>
+          <button
+            type="button"
+            className="hw-btn hw-btn--sm bench__sfx"
+            aria-pressed={sfx}
+            onClick={props.onToggleSfx}
+            title="Micro-foley: jack snaps, switch clicks, knob ticks (Web Audio)"
+          >
+            <span className="hw-led" data-state={sfx ? "live" : "idle"} aria-hidden="true" />
+            SFX
+          </button>
+        </div>
       </div>
     </header>
   );

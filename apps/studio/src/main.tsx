@@ -7,6 +7,8 @@ import "./styles/app.css";
 import "./styles/telemetry.css";
 import "./styles/darkroom.css";
 import "./styles/deck.css";
+import "./styles/controls.css";
+import "./styles/patchbay.css";
 
 import { App } from "./App";
 

@@ -1,7 +1,13 @@
 /*
- * Studio layout: the drafting desk. Telemetry bar on top, the darkroom bezel
- * and the quick patch deck side by side below, filling the viewport on
- * desktop and stacking on narrower screens. Requires tokens.css + base.css.
+ * Studio layout: the drafting desk. Telemetry bar on top, then one of three
+ * workspaces on the desk below:
+ *
+ *   DARKROOM  darkroom bezel + quick patch deck side by side (the Day 4 view)
+ *   SPLIT     darkroom + deck on top, the patchbay node board across the bottom
+ *   PATCHBAY  the node board alone, full width and height
+ *
+ * Desktop (>= 1100px) fills the viewport; narrower screens stack everything
+ * in one scrolling column. Requires tokens.css + base.css.
  */
 :root {
   --deck-width: 336px;
@@ -18,21 +24,87 @@
 .studio__main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--deck-width);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: "dark deck";
   gap: calc(var(--desk-gap) + 4px);
   padding: calc(var(--desk-gap) + 4px) calc(var(--desk-gap) + 8px) calc(var(--desk-gap) + 10px) var(--desk-gap);
   min-height: 0;
 }
 
-@media (min-width: 1081px) {
+.studio__main > .darkroom {
+  grid-area: dark;
+}
+
+.studio__main > .deck {
+  grid-area: deck;
+}
+
+.studio__main > .patchbay {
+  grid-area: patch;
+}
+
+.studio__main[data-view="split"] {
+  grid-template-rows: minmax(0, 46fr) minmax(0, 54fr);
+  grid-template-areas:
+    "dark deck"
+    "patch patch";
+}
+
+.studio__main[data-view="patchbay"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "patch";
+}
+
+/* The darkroom stays mounted (its GL context survives) but is hidden. */
+.studio__main[data-view="patchbay"] > .darkroom,
+.studio__main[data-view="patchbay"] > .deck {
+  display: none;
+}
+
+@media (min-width: 1100px) {
   .studio {
     height: 100dvh;
   }
+
+  .studio__main[data-view="split"] {
+    gap: var(--space-4) calc(var(--desk-gap) + 4px);
+    padding-top: var(--space-4);
+  }
+
+  /* SPLIT trades the probe strip for print size; DARKROOM keeps the full bezel. */
+  .studio__main[data-view="split"] .darkroom {
+    padding-block: 10px;
+  }
+
+  .studio__main[data-view="split"] .darkroom__toolbar {
+    padding-bottom: var(--space-2);
+  }
+
+  .studio__main[data-view="split"] .darkroom__stage {
+    margin-block: var(--space-2) 0;
+    padding: 22px;
+  }
+
+  .studio__main[data-view="split"] .probe {
+    display: none;
+  }
 }
 
-@media (max-width: 1080px) {
-  .studio__main {
+@media (max-width: 1099px) {
+  .studio__main,
+  .studio__main[data-view="split"] {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    grid-template-areas:
+      "dark"
+      "deck"
+      "patch";
     padding: var(--space-3) var(--space-4) var(--space-5) var(--space-3);
+  }
+
+  .studio__main[data-view="patchbay"] {
+    grid-template-areas: "patch";
   }
 
   .darkroom {
@@ -42,15 +114,24 @@
   .deck {
     max-height: none;
   }
+
+  .patchbay {
+    height: max(520px, 78dvh);
+  }
 }
 
 @media (max-width: 560px) {
-  .studio__main {
+  .studio__main,
+  .studio__main[data-view="split"] {
     padding: var(--space-3) var(--space-4) var(--space-5) var(--space-3);
     gap: var(--space-4);
   }
 
   .darkroom {
     height: max(380px, 64dvh);
+  }
+
+  .patchbay {
+    height: max(480px, 74dvh);
   }
 }
