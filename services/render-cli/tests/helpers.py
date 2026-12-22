@@ -118,3 +118,24 @@ def photo_image(width: int, height: int) -> Image:
     image = solid_image(width, height, (0, 0, 0))
     image[..., :3] = np.clip(rgb * 255, 0, 255).astype(np.uint8)
     return image
+
+
+def print_plate(width: int, height: int) -> Image:
+    """Input for the golden images: a gray ramp, a color ramp and two overlapping ink solids.
+
+    Integer math only, so every platform draws the same bytes. Most of it is
+    blank stock, which keeps the golden PNGs small. No symmetry, so a flipped
+    or rotated render cannot match.
+    """
+    y, x = np.mgrid[0:height, 0:width]
+    image = solid_image(width, height, (255, 255, 255))
+    ramp = y < height // 10
+    image[ramp, :3] = (255 * x // (width - 1))[ramp, None]
+    w, h = width // 6, height // 5
+    patch = (x < w) & (y >= height - h)
+    image[patch, 0] = (255 * x // w)[patch]
+    image[patch, 1] = (255 * (height - 1 - y) // h)[patch]
+    r = min(width, height) // 5
+    image[(x - width // 3) ** 2 + (y - height // 2) ** 2 < r * r, :3] = (0xFF, 0x3B, 0x1D)
+    image[abs(x - width // 2) + abs(y - 3 * height // 5) < r, :3] = (0x1E, 0x40, 0xFF)
+    return image

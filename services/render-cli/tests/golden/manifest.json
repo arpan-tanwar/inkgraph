@@ -1,0 +1,56 @@
+{
+  "fixtures": [
+    {
+      "name": "two-color-riso-256",
+      "plan": "plans/two-color-riso-256.inkplan.json",
+      "input_plate": "print_plate",
+      "canvas": {
+        "width": 256,
+        "height": 256
+      },
+      "tile_size": 64,
+      "min_psnr": 40.0,
+      "min_ssim": 0.995,
+      "expected_png": "two-color-riso-256.png"
+    },
+    {
+      "name": "riso-dot-gain-2-256",
+      "plan": "plans/riso-dot-gain-2-256.inkplan.json",
+      "input_plate": "print_plate",
+      "canvas": {
+        "width": 256,
+        "height": 256
+      },
+      "tile_size": 100,
+      "min_psnr": 40.0,
+      "min_ssim": 0.995,
+      "expected_png": "riso-dot-gain-2-256.png"
+    },
+    {
+      "name": "two-color-riso-edge-293",
+      "plan": "plans/two-color-riso-edge-293.inkplan.json",
+      "input_plate": "print_plate",
+      "canvas": {
+        "width": 293,
+        "height": 211
+      },
+      "tile_size": 96,
+      "min_psnr": 40.0,
+      "min_ssim": 0.995,
+      "expected_png": "two-color-riso-edge-293.png"
+    },
+    {
+      "name": "riso-dot-gain-3-grain-64",
+      "plan": "plans/riso-dot-gain-3-grain-64.inkplan.json",
+      "input_plate": "print_plate",
+      "canvas": {
+        "width": 64,
+        "height": 64
+      },
+      "tile_size": 24,
+      "min_psnr": 40.0,
+      "min_ssim": 0.995,
+      "expected_png": "riso-dot-gain-3-grain-64.png"
+    }
+  ]
+}
