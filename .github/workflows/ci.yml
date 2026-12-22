@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typescript:
+    name: TypeScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build
+        run: npm run build --workspaces --if-present
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Check that the working tree is clean
+        run: |
+          status="$(git status --porcelain)"
+          if [ -n "$status" ]; then
+            echo "::error::The build changed tracked files or left untracked ones."
+            echo "$status"
+            git diff
+            exit 1
+          fi
+
+  python:
+    name: Python
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      # The Node bridge tests need dist/ from both packages. Without either one they skip.
+      - name: Build graph-core and shader-lib
+        run: |
+          npm ci
+          npm run build --workspace=@inkgraph/graph-core --workspace=@inkgraph/shader-lib
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: services/render-cli/uv.lock
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install
+        working-directory: services/render-cli
+        run: uv sync --locked
+
+      - name: Lint
+        working-directory: services/render-cli
+        run: uv run ruff check src tests
+
+      - name: Typecheck
+        working-directory: services/render-cli
+        run: uv run mypy src tests
+
+      # INKGRAPH_REQUIRE_GL is unset: this runner has no OpenGL context, so every test that
+      # renders is skipped, including the end-to-end ffmpeg ones. pytest lists them (-ra).
+      - name: Test
+        working-directory: services/render-cli
+        run: uv run pytest -v
