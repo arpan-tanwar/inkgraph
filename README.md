@@ -1,5 +1,10 @@
 # INKGRAPH
 
+[![CI](https://github.com/arpan-tanwar/inkgraph/actions/workflows/ci.yml/badge.svg)](https://github.com/arpan-tanwar/inkgraph/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-111111)](LICENSE)
+![Node 22.12+](https://img.shields.io/badge/node-%3E%3D22.12-1E40FF)
+![Python 3.12+](https://img.shields.io/badge/python-%3E%3D3.12-1E40FF)
+
 **Node-based procedural shader & print-FX graph compiler.**
 
 INKGRAPH compiles a graph of print-process nodes (halftone screens, Risograph
@@ -10,26 +15,27 @@ drives two front-ends that run the **same GLSL ES 3.00 kernels**:
 - **`apps/studio`**: an interactive WebGL2 editor that renders through tiled
   framebuffer objects (FBOs) with an LRU tile cache, so editing one node
   re-renders only the tiles that changed.
-- **`services/render-cli`**: a headless Python 3.12 renderer built on
+- **`services/render-cli`**: a headless Python renderer built on
   `moderngl` that pipes raw frames into `ffmpeg` for batch stills and video,
   and checks output against golden images with SSIM and PSNR.
 
-Same graph in, same pixels out, in the browser or on a render box.
+Both front-ends render the same picture: the two runtimes agree at 78.80 dB PSNR
+or better on an Apple M2 ([benchmarks](#measured-benchmarks-apple-m2)).
 
-> **Status: Day 6.** `services/render-cli` runs compiled plans without a
-> browser. It executes the same `shader-lib` kernels on a headless `moderngl`
-> context, full-frame or tiled with margin bleed, and matches the WebGL2
-> runtime at 78.80 dB PSNR or better on an Apple M2
-> ([benchmarks](#measured-benchmarks-apple-m2)). The `inkgraph` command
-> inspects plans, renders 8- and 16-bit PNG stills, and streams video through
-> `ffmpeg` over raw pipes with no intermediate frame files, exact rational
-> frame rates and BT.709 color tags. A **golden-image harness** compares every
-> fixture with a committed PNG (PSNR >= 40 dB, SSIM >= 0.995) and requires the
-> tiled and full-frame renders to be identical. Day 5 shipped the studio's
-> **Patchbay** node editor, Day 4 the WebGL2 **Darkroom Viewport**, the
-> **Telemetry Bar** and the **Quick Patch Deck**; Days 1 to 3 shipped
-> `graph-core`, `shader-lib` and `gl-runtime`. This completes the
-> [roadmap](#roadmap).
+> **`v0.1.0`** ships the full path from graph to print:
+>
+> - a **graph compiler** with typed ports, cycle reports that name the wires,
+>   and content keys for incremental rendering
+> - **12 print-FX kernels** shared by both runtimes
+> - a **WebGL2 runtime** with tiled rendering, texture reuse and an LRU tile cache
+> - the **studio**, with a patchbay node editor and a live darkroom viewport
+> - a **headless CLI** for 8- and 16-bit PNG stills and `ffmpeg` video with exact
+>   frame rates and BT.709 color tags
+> - a **golden-image harness** (PSNR ≥ 40 dB, SSIM ≥ 0.995) that also requires
+>   tiled and full-frame renders to be identical
+>
+> 771 tests cover it: 580 Vitest and 191 pytest.
+> Next: **[ROADMAP.md](ROADMAP.md)**.
 
 ---
 
@@ -111,13 +117,13 @@ always red, so color conveys state and is not decoration.
 
 ## Workspace layout
 
-| Path | Language | Role | Lands |
-| --- | --- | --- | --- |
-| `packages/graph-core` | TypeScript | IR schema, port types, DAG compiler (Kahn sort, cycle paths, pruning), dirty hashing, tile margin math. No GPU or DOM dependency. | Day 1 to 2 |
-| `packages/shader-lib` | GLSL ES 3.00 + TS | Kernel sources and their metadata: ports, uniforms, sampling radius `r_node`. Shared byte for byte by both runtimes. | Day 2 to 3 |
-| `packages/gl-runtime` | TypeScript | WebGL2 executor: immutable `texStorage2D` textures, FBO pool with lifetime aliasing, ping-pong passes, LRU tile cache. | Day 3 |
-| `apps/studio` | TypeScript (Vite) | Node editor and preview viewport in the RISO-HW design language. | Day 4 to 5 |
-| `services/render-cli` | Python 3.12 | Headless `moderngl` executor, `ffmpeg` raw-frame pipe, SSIM/PSNR golden-image harness. | Day 6 |
+| Path | Language | Role |
+| --- | --- | --- |
+| `packages/graph-core` | TypeScript | IR schema, port types, DAG compiler (Kahn sort, cycle paths, pruning), dirty hashing, tile margin math. No GPU or DOM dependency. |
+| `packages/shader-lib` | GLSL ES 3.00 + TS | Kernel sources and their metadata: ports, uniforms, sampling radius `r_node`. Shared byte for byte by both runtimes. |
+| `packages/gl-runtime` | TypeScript | WebGL2 executor: immutable `texStorage2D` textures, FBO pool with lifetime aliasing, ping-pong passes, LRU tile cache. |
+| `apps/studio` | TypeScript (Vite) | Node editor and preview viewport in the RISO-HW design language. |
+| `services/render-cli` | Python 3.12 | Headless `moderngl` executor, `ffmpeg` raw-frame pipe, SSIM/PSNR golden-image harness. |
 
 Root configuration:
 
@@ -125,6 +131,7 @@ Root configuration:
 | --- | --- |
 | `package.json` | npm workspaces (`packages/*`, `apps/*`) and fan-out scripts |
 | `tsconfig.base.json` | Strict compiler baseline that every TS package extends |
+| `.github/workflows/ci.yml` | CI: build, typecheck, lint and test on every push to `main` and every pull request |
 | `.editorconfig` | UTF-8, LF, 2-space TS/JSON/YAML/MD, 4-space Python |
 
 `services/render-cli` is not an npm workspace on purpose. It is a Python
@@ -135,8 +142,8 @@ project with its own virtual environment and reads the kernels from
 
 ## Quickstart
 
-Requirements: **Node 22+** with **npm** (the repo uses npm workspaces, not
-pnpm or yarn). `services/render-cli` also needs **Python 3.12** with
+Requirements: **Node 22.12+** with **npm** (the repo uses npm workspaces, not
+pnpm or yarn). `services/render-cli` also needs **Python 3.12+** with
 **[uv](https://docs.astral.sh/uv/)**, an OpenGL 3.3 driver, and **ffmpeg** for
 video and 16-bit stills.
 
@@ -144,7 +151,6 @@ video and 16-bit stills.
 npm install         # installs all workspaces
 npm test            # runs each workspace's test script
 npm run typecheck   # tsc --noEmit in every TS workspace
-npm run lint        # lint every workspace
 npm run build --workspaces --if-present
 
 cd services/render-cli
@@ -153,20 +159,27 @@ uv run inkgraph render-image tests/fixtures/two-color-riso.inkplan.json -i photo
 uv run inkgraph render-video tests/fixtures/two-color-riso.inkplan.json -i clip.mp4 -o out.mp4
 ```
 
-| Command | Day 6 status |
-| --- | --- |
-| `npm install` | Works. Installs `packages/graph-core` (`zod`), `packages/shader-lib` (zero runtime dependencies), `packages/gl-runtime` (depends only on the two workspace packages) and `apps/studio` (`react`, `react-dom` and the three workspace packages; Vite and `@vitejs/plugin-react` as dev tools), plus shared dev tools (`typescript`, `vitest`). |
-| `npm test` | Passes. Runs 580 Vitest tests: 240 in `graph-core` (schema, registry, compiler, content keys, `DirtyTracker`, tile margins), 24 in `shader-lib` (manifest, validator, byte-identical dual-target assembly), 91 in `gl-runtime` (liveness, FBO pool and aliasing, LRU tile cache, ping-pong, `ProgramCache`, `InkGraphRenderer` against a recording WebGL2 mock) and 225 in `studio` (OKLab probe math, presets and control updates, sample plates, shader parity, PNG row flip and graph JSON export, image sources, undo history with coalescing, graph editing and bypass splicing, auto-layout, foley, control math, patchbay view transforms and cable facts). |
-| `npm run typecheck` | Passes. Runs `tsc --noEmit` across `graph-core` (main, test), `shader-lib` (main, browser-only, test), `gl-runtime` (main, test) and `studio` (app, test). |
-| `npm run build --workspaces --if-present` | Passes. Emits `dist/` for the three packages and a production Vite bundle of the studio in `apps/studio/dist/`. |
-| `npm run dev --workspace=@inkgraph/studio` | Starts the studio on Vite's dev server (port 5173, or the next free port). Needs a browser with WebGL2. |
-| `npm run lint` | No-op for now. No workspace defines a `lint` script yet. |
-| `cd services/render-cli && uv run pytest` | Passes. Runs 191 tests: plan parsing and compilation, shader assembly, executor, metrics, `ffmpeg` commands and end-to-end video, CLI, and 29 in the golden-image harness. Tests that need a GL context, `ffmpeg`, or Node with built packages are skipped without them; `INKGRAPH_REQUIRE_GL=1` turns a missing GL context into an error. |
-| `cd services/render-cli && uv run ruff check src tests` | Passes. |
-| `cd services/render-cli && uv run mypy src tests` | Passes in `--strict` mode (set in `pyproject.toml`). |
+To open the studio, run `npm run dev --workspace=@inkgraph/studio` and visit the
+address Vite prints (port 5173 by default). It needs a browser with WebGL2.
 
-Root scripts pass `--workspaces --if-present`, so a package that doesn't
-define a script is skipped rather than failing the run.
+### Checks
+
+| Command | What it covers |
+| --- | --- |
+| `npm test` | 580 Vitest tests: 240 in `graph-core`, 24 in `shader-lib`, 91 in `gl-runtime` (against a recording WebGL2 mock) and 225 in `studio`. |
+| `npm run typecheck` | `tsc --noEmit` over the sources and tests of all four workspaces. |
+| `npm run build --workspaces --if-present` | `dist/` for the three packages and a production Vite bundle of the studio. |
+| `uv run pytest` | 191 tests: plans, shader assembly, executor, metrics, end-to-end video, CLI and golden images. |
+| `uv run ruff check src tests` | Python lint. |
+| `uv run mypy src tests` | Python types, in `--strict` mode. |
+
+The `uv` commands run in `services/render-cli`. Python tests that need a GL
+context, `ffmpeg`, or Node with built packages are skipped when those are
+missing. Set `INKGRAPH_REQUIRE_GL=1` to turn a missing GL context into an error.
+
+CI runs all of these on Linux without a GPU. There, 131 of the 191 Python tests
+run and the 60 that need a GL context are skipped, so **run `uv run pytest` on a
+machine with a GPU before changing a kernel or the executor**.
 
 After an intended change to the rendered output, regenerate the golden PNGs
 with `uv run pytest tests/test_golden.py --update-golden` in
@@ -194,7 +207,7 @@ Chrome, ANGLE on Metal):
 | OKLab duotone + paper grain at 700×500 | 108.34 dB | 1.000000 |
 | Separation + ordered dither, passthrough at 700×500 | identical | 1.000000 |
 
-Sources: times are single runs made while building Day 6. The tiled one
+Sources: times are single runs made while building `v0.1.0`. The tiled one
 includes allocating its textures; repeated tiled frames had medians of 56 to
 70 ms, full-frame ones 11 to 16 ms. Memory is what
 `uv run inkgraph inspect tests/fixtures/two-color-riso.inkplan.json` reports,
@@ -203,15 +216,33 @@ cross-runtime comparison was run by hand and is not in the test suite.
 
 ---
 
-## Roadmap
+## Known limitations
 
-| Day | Milestone |
+- **Software GPUs are not tile-exact.** On an Apple M2, tiled and full-frame
+  renders are identical. On SwiftShader, Chrome's software renderer, 0.57% of
+  pixels differed in our comparison (16,916 of 2,968,000), because its `LINEAR`
+  texture filter is not exact at pixel centers. The measurements and the fix are
+  in [Milestone 6](ROADMAP.md#6-software-gpu-exactness-and-gl-tests-in-ci).
+- **CI does not render.** GitHub's standard runners have no GPU, so the golden
+  images and end-to-end video tests are checked on a developer machine.
+- **One GPU measured.** All benchmark numbers come from a single Apple M2.
+- **Video output has no audio track.**
+
+---
+
+## Completed foundation (`v0.1.0`)
+
+| Package | What is done |
 | --- | --- |
-| 1 | Monorepo bootstrap, architecture spec. `graph-core`: IR types, port type checking, Kahn sort with cycle-path reporting, reachability pruning from `OUTPUT`. |
-| 2 | Dirty-generation hashing, tile margin-bleed propagation. First `shader-lib` kernels. |
-| 3 | `gl-runtime`: WebGL2 executor, FBO aliasing, ping-pong, LRU tile cache. |
-| 4 to 5 | `apps/studio`: node editor and viewport in RISO-HW // POCKET PRESS. |
-| 6 | `services/render-cli`: `moderngl` and `ffmpeg` pipeline, SSIM/PSNR golden images. |
+| `graph-core` | IR schema, port type checking, Kahn sort with cycle paths, pruning, content keys, dirty tracking, tile margins |
+| `shader-lib` | 12 GLSL kernels, kernel manifest, one source assembled for WebGL2 and desktop OpenGL 3.3 |
+| `gl-runtime` | WebGL2 executor, texture aliasing, ping-pong passes, LRU tile cache, context-loss recovery |
+| `studio` | Patchbay editor with undo and bypass, darkroom viewport, OKLab pixel probe, PNG and graph export |
+| `render-cli` | `moderngl` executor, stills and video, plan inspection, PSNR/SSIM golden images |
+
+**What's next: [ROADMAP.md](ROADMAP.md)** covers error diffusion on WebGPU, a Rust
+and WebAssembly compiler core, subgraph macros, audio-reactive renders, an MCP
+server, and GPU tests in CI.
 
 ---
 
