@@ -476,25 +476,43 @@ Frames are never written to disk as intermediates. The CLI starts one
 
 ```sh
 ffmpeg -f rawvideo -pix_fmt rgba -s 2048x2048 -framerate 24 -i - \
-       -vf vflip -c:v libx264 -pix_fmt yuv420p -crf 16 out.mp4
+       -vf vflip,setparams=color_primaries=bt709:color_trc=bt709 \
+       -c:v libx264 -pix_fmt yuv420p -crf 16 \
+       -colorspace bt709 -color_primaries bt709 -color_trc bt709 \
+       -color_range tv out.mp4
 ```
 
 - `fbo.read(components=4, dtype="f1")` returns rows bottom-up (OpenGL's
   origin is the lower left). `-vf vflip` corrects this inside ffmpeg instead
   of in a per-frame numpy copy.
-- High bit-depth deliverables read `dtype="u2"` and pipe as `-pix_fmt
-  rgba64le` into 16-bit PNG or ProRes 4444.
+- The BT.709 flags keep spot colors accurate. Without them ffmpeg converts
+  RGB to YUV with the BT.601 matrix and leaves the file untagged, so a player
+  that assumes BT.709 shows `#FF3B1D` as `#FF4A18`. `-colorspace` selects and
+  tags the matrix, `-color_range tv` tags limited range. The primaries and
+  transfer tags need `setparams` as well: raw frames carry no color metadata,
+  and ffmpeg 8 copies those two fields from the frames and ignores the output
+  options for them.
+- High bit-depth deliverables read `dtype="nu2"` (normalized 16-bit) and pipe
+  as `-pix_fmt rgba64le` into 16-bit PNG or ProRes 4444. In moderngl 5.12
+  `"u2"` means an integer format, and reading a normalized framebuffer with it
+  raises `GL_INVALID_OPERATION`.
 - Time is derived only from the frame index: `t = frame / fps`, with `fps` as
   an exact rational (`24000/1001`, not `23.976`). Re-rendering frame 812 on
   its own produces exactly the frame 812 that a full run produces.
 - Writes to the pipe block, which gives natural backpressure: the GPU never
   gets more than one frame ahead of the encoder.
 
+The frames entering the pipe match the browser's. On an Apple M2,
+`services/render-cli` and `packages/gl-runtime` (WebGL2 in Chrome, ANGLE on
+Metal) rendered the same seven plans at 78.80 to 108.34 dB PSNR, or bit for bit
+in two cases, all with SSIM 1.000000. This was a one-off comparison, not part
+of the test suite.
+
 ### 6.3 Golden-image harness
 
-Each fixture is a graph, the expected PNG, and thresholds, stored under
-`services/render-cli/tests/golden/`. `pytest` renders each graph and compares
-the result against the expected image:
+Each fixture is a compiled plan, the expected PNG, and thresholds, listed in
+`services/render-cli/tests/golden/manifest.json`. `pytest` renders each plan
+and compares the result against the expected image:
 
 | Metric | Definition | Default threshold |
 | --- | --- | --- |
@@ -513,4 +531,5 @@ and the two results must be identical (PSNR = ∞). This is the direct test of
 invariant 4.
 
 Golden files are regenerated only with an explicit `--update-golden` flag,
-and the diff is reviewed like code.
+and the diff is reviewed like code. The self-consistency check still runs in
+that mode, so a tiling bug cannot be recorded as a golden.

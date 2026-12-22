@@ -16,27 +16,20 @@ drives two front-ends that run the **same GLSL ES 3.00 kernels**:
 
 Same graph in, same pixels out, in the browser or on a render box.
 
-> **Status: Day 5.** `apps/studio` now edits the graph itself. The
-> **Patchbay** is a bespoke node board (HTML cards over an SVG cable layer,
-> no graph library): tactile **NodeCards** with square port jacks colored by
-> type, inline knobs, detent switches and ink chips for each node's key
-> params, a fluoro DIRTY LED, a `BYP` switch on bypassable nodes and a
-> per-node transfer-curve histogram. Drag from an output jack to patch
-> (compatible inputs ring, incompatible ones dim), click a cable to pull it,
-> add nodes from a grouped print-technique catalog, drag cards on a 12 px
-> snap, pan, zoom around the cursor, `AUTO LAYOUT` and `FIT`. Catenary
-> cables land on measured jack centers, march when they feed a dirty node and
-> turn vermilion on an `E_CYCLE`; cards with compiler diagnostics are
-> outlined in red. Every edit (patching, params, moves, bypass) goes through
-> one undo history with coalesced knob turns and drags (`UNDO` / `REDO`,
-> Cmd/Ctrl+Z, Cmd+Shift+Z, Ctrl+Y). A bypassed node is spliced out of the
-> compiled plan while its cables stay on the board. The workbench switches
-> between `DARKROOM`, `SPLIT` and `PATCHBAY` workspaces, and an opt-in `SFX`
-> switch adds Web Audio micro-foley. Day 4 shipped the WebGL2 **Darkroom
-> Viewport** (full-frame and tiled rendering, split-wipe loupe, OKLab pixel
-> probe), the **Telemetry Bar** and the **Quick Patch Deck**; Days 1 to 3
-> shipped `graph-core`, `shader-lib` and `gl-runtime`.
-> The [roadmap](#roadmap) says when the remaining pieces land.
+> **Status: Day 6.** `services/render-cli` runs compiled plans without a
+> browser. It executes the same `shader-lib` kernels on a headless `moderngl`
+> context, full-frame or tiled with margin bleed, and matches the WebGL2
+> runtime at 78.80 dB PSNR or better on an Apple M2
+> ([benchmarks](#measured-benchmarks-apple-m2)). The `inkgraph` command
+> inspects plans, renders 8- and 16-bit PNG stills, and streams video through
+> `ffmpeg` over raw pipes with no intermediate frame files, exact rational
+> frame rates and BT.709 color tags. A **golden-image harness** compares every
+> fixture with a committed PNG (PSNR >= 40 dB, SSIM >= 0.995) and requires the
+> tiled and full-frame renders to be identical. Day 5 shipped the studio's
+> **Patchbay** node editor, Day 4 the WebGL2 **Darkroom Viewport**, the
+> **Telemetry Bar** and the **Quick Patch Deck**; Days 1 to 3 shipped
+> `graph-core`, `shader-lib` and `gl-runtime`. This completes the
+> [roadmap](#roadmap).
 
 ---
 
@@ -143,16 +136,24 @@ project with its own virtual environment and reads the kernels from
 ## Quickstart
 
 Requirements: **Node 22+** with **npm** (the repo uses npm workspaces, not
-pnpm or yarn). Python 3.12 is only needed for `services/render-cli` from Day 6.
+pnpm or yarn). `services/render-cli` also needs **Python 3.12** with
+**[uv](https://docs.astral.sh/uv/)**, an OpenGL 3.3 driver, and **ffmpeg** for
+video and 16-bit stills.
 
 ```sh
 npm install         # installs all workspaces
 npm test            # runs each workspace's test script
 npm run typecheck   # tsc --noEmit in every TS workspace
 npm run lint        # lint every workspace
+npm run build --workspaces --if-present
+
+cd services/render-cli
+uv run pytest       # creates the virtual environment on first use
+uv run inkgraph render-image tests/fixtures/two-color-riso.inkplan.json -i photo.png -o out.png
+uv run inkgraph render-video tests/fixtures/two-color-riso.inkplan.json -i clip.mp4 -o out.mp4
 ```
 
-| Command | Day 5 status |
+| Command | Day 6 status |
 | --- | --- |
 | `npm install` | Works. Installs `packages/graph-core` (`zod`), `packages/shader-lib` (zero runtime dependencies), `packages/gl-runtime` (depends only on the two workspace packages) and `apps/studio` (`react`, `react-dom` and the three workspace packages; Vite and `@vitejs/plugin-react` as dev tools), plus shared dev tools (`typescript`, `vitest`). |
 | `npm test` | Passes. Runs 580 Vitest tests: 240 in `graph-core` (schema, registry, compiler, content keys, `DirtyTracker`, tile margins), 24 in `shader-lib` (manifest, validator, byte-identical dual-target assembly), 91 in `gl-runtime` (liveness, FBO pool and aliasing, LRU tile cache, ping-pong, `ProgramCache`, `InkGraphRenderer` against a recording WebGL2 mock) and 225 in `studio` (OKLab probe math, presets and control updates, sample plates, shader parity, PNG row flip and graph JSON export, image sources, undo history with coalescing, graph editing and bypass splicing, auto-layout, foley, control math, patchbay view transforms and cable facts). |
@@ -160,9 +161,45 @@ npm run lint        # lint every workspace
 | `npm run build --workspaces --if-present` | Passes. Emits `dist/` for the three packages and a production Vite bundle of the studio in `apps/studio/dist/`. |
 | `npm run dev --workspace=@inkgraph/studio` | Starts the studio on Vite's dev server (port 5173, or the next free port). Needs a browser with WebGL2. |
 | `npm run lint` | No-op for now. No workspace defines a `lint` script yet. |
+| `cd services/render-cli && uv run pytest` | Passes. Runs 191 tests: plan parsing and compilation, shader assembly, executor, metrics, `ffmpeg` commands and end-to-end video, CLI, and 29 in the golden-image harness. Tests that need a GL context, `ffmpeg`, or Node with built packages are skipped without them; `INKGRAPH_REQUIRE_GL=1` turns a missing GL context into an error. |
+| `cd services/render-cli && uv run ruff check src tests` | Passes. |
+| `cd services/render-cli && uv run mypy src tests` | Passes in `--strict` mode (set in `pyproject.toml`). |
 
 Root scripts pass `--workspaces --if-present`, so a package that doesn't
 define a script is skipped rather than failing the run.
+
+After an intended change to the rendered output, regenerate the golden PNGs
+with `uv run pytest tests/test_golden.py --update-golden` in
+`services/render-cli` and review the image diff like code.
+
+---
+
+## Measured benchmarks (Apple M2)
+
+`services/render-cli`, `two-color-riso` plan (10 passes) at 2048×2048, 8-bit
+output, including readback to numpy:
+
+| Mode | Time per frame | Render-target memory |
+| --- | --- | --- |
+| Full-frame | ~12 ms | 92.00 MiB |
+| Tiled, 256 px | ~77 ms | 2.08 MiB |
+
+The same plans in both runtimes, `moderngl` against `gl-runtime` (WebGL2 in
+Chrome, ANGLE on Metal):
+
+| Plans | PSNR | SSIM |
+| --- | --- | --- |
+| `two-color-riso` at 2048×2048 | 78.80 dB | 1.000000 |
+| `riso-dot-gain-1`, `-2`, `-3` at 700×500 | 84.24 to 85.31 dB | 1.000000 |
+| OKLab duotone + paper grain at 700×500 | 108.34 dB | 1.000000 |
+| Separation + ordered dither, passthrough at 700×500 | identical | 1.000000 |
+
+Sources: times are single runs made while building Day 6. The tiled one
+includes allocating its textures; repeated tiled frames had medians of 56 to
+70 ms, full-frame ones 11 to 16 ms. Memory is what
+`uv run inkgraph inspect tests/fixtures/two-color-riso.inkplan.json` reports,
+and the tests check that estimate against the real allocation. The
+cross-runtime comparison was run by hand and is not in the test suite.
 
 ---
 
