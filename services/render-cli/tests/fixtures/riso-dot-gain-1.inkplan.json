@@ -1,0 +1,279 @@
+{
+  "format": "inkplan",
+  "version": 1,
+  "canvas": {
+    "width": 700,
+    "height": 500
+  },
+  "passes": [
+    {
+      "node": "paper",
+      "kernel": "paper_stock@1",
+      "inputs": {},
+      "uniforms": {
+        "u_grain": 0.35,
+        "u_tone": [
+          0.8962693533742664,
+          0.8631572134541023,
+          0.7912979403326302,
+          1
+        ]
+      },
+      "output": {
+        "type": "rgba",
+        "format": "RGBA16F"
+      },
+      "radius": 0,
+      "key": "5fd031b2038eb3a6",
+      "margin": 0,
+      "fullFrame": false
+    },
+    {
+      "node": "src",
+      "kernel": "image_source@1",
+      "inputs": {},
+      "resources": {
+        "image": "assets/portrait.png"
+      },
+      "uniforms": {},
+      "output": {
+        "type": "rgba",
+        "format": "RGBA16F"
+      },
+      "radius": 0,
+      "key": "f13e3bf4fc78d3bc",
+      "margin": 5,
+      "fullFrame": false
+    },
+    {
+      "node": "sep_blue",
+      "kernel": "spot_separation@1",
+      "inputs": {
+        "image": "src"
+      },
+      "uniforms": {
+        "u_inkIndex": 1,
+        "u_palette": [
+          [
+            1,
+            0.043735029256973465,
+            0.012286488356915872,
+            1
+          ],
+          [
+            0.012983032342173012,
+            0.05126945837404324,
+            1,
+            1
+          ]
+        ],
+        "u_paletteCount": 2
+      },
+      "output": {
+        "type": "mask",
+        "format": "R8"
+      },
+      "radius": 0,
+      "key": "4f902b806ff49e09",
+      "margin": 5,
+      "fullFrame": false
+    },
+    {
+      "node": "screen_blue",
+      "kernel": "am_halftone@1",
+      "inputs": {
+        "in": "sep_blue"
+      },
+      "uniforms": {
+        "u_angleDeg": 75,
+        "u_dpi": 600,
+        "u_lpi": 60
+      },
+      "output": {
+        "type": "mask",
+        "format": "R8"
+      },
+      "radius": 0,
+      "key": "9040d9d7993ae9e4",
+      "margin": 5,
+      "fullFrame": false
+    },
+    {
+      "node": "gain_blue",
+      "kernel": "dot_gain@1",
+      "inputs": {
+        "in": "screen_blue"
+      },
+      "uniforms": {
+        "u_amount": 0.6,
+        "u_iterations": 1
+      },
+      "output": {
+        "type": "mask",
+        "format": "R8"
+      },
+      "radius": 1,
+      "key": "c466fbe04cab8953",
+      "margin": 4,
+      "fullFrame": false
+    },
+    {
+      "node": "misreg_blue",
+      "kernel": "riso_misregister@1",
+      "inputs": {
+        "in": "gain_blue"
+      },
+      "uniforms": {
+        "u_offsetPx": [
+          2.5,
+          -1.25
+        ]
+      },
+      "output": {
+        "type": "mask",
+        "format": "R8"
+      },
+      "radius": 4,
+      "key": "1ab03526a301aea3",
+      "margin": 0,
+      "fullFrame": false
+    },
+    {
+      "node": "sep_red",
+      "kernel": "spot_separation@1",
+      "inputs": {
+        "image": "src"
+      },
+      "uniforms": {
+        "u_inkIndex": 0,
+        "u_palette": [
+          [
+            1,
+            0.043735029256973465,
+            0.012286488356915872,
+            1
+          ],
+          [
+            0.012983032342173012,
+            0.05126945837404324,
+            1,
+            1
+          ]
+        ],
+        "u_paletteCount": 2
+      },
+      "output": {
+        "type": "mask",
+        "format": "R8"
+      },
+      "radius": 0,
+      "key": "07e6af414c9ad37e",
+      "margin": 0,
+      "fullFrame": false
+    },
+    {
+      "node": "screen_red",
+      "kernel": "am_halftone@1",
+      "inputs": {
+        "in": "sep_red"
+      },
+      "uniforms": {
+        "u_angleDeg": 15,
+        "u_dpi": 600,
+        "u_lpi": 60
+      },
+      "output": {
+        "type": "mask",
+        "format": "R8"
+      },
+      "radius": 0,
+      "key": "85bb9aad1e09dbe6",
+      "margin": 0,
+      "fullFrame": false
+    },
+    {
+      "node": "red_layer",
+      "kernel": "ink_layer@1",
+      "inputs": {
+        "base": "paper",
+        "coverage": "screen_red"
+      },
+      "uniforms": {
+        "u_inkIndex": 0,
+        "u_palette": [
+          [
+            1,
+            0.043735029256973465,
+            0.012286488356915872,
+            1
+          ],
+          [
+            0.012983032342173012,
+            0.05126945837404324,
+            1,
+            1
+          ]
+        ],
+        "u_paletteCount": 2
+      },
+      "output": {
+        "type": "rgba",
+        "format": "RGBA16F"
+      },
+      "radius": 0,
+      "key": "c23c0190688d9d4a",
+      "margin": 0,
+      "fullFrame": false
+    },
+    {
+      "node": "blue_layer",
+      "kernel": "ink_layer@1",
+      "inputs": {
+        "base": "red_layer",
+        "coverage": "misreg_blue"
+      },
+      "uniforms": {
+        "u_inkIndex": 1,
+        "u_palette": [
+          [
+            1,
+            0.043735029256973465,
+            0.012286488356915872,
+            1
+          ],
+          [
+            0.012983032342173012,
+            0.05126945837404324,
+            1,
+            1
+          ]
+        ],
+        "u_paletteCount": 2
+      },
+      "output": {
+        "type": "rgba",
+        "format": "RGBA16F"
+      },
+      "radius": 0,
+      "key": "b0cd429e21220d06",
+      "margin": 0,
+      "fullFrame": false
+    },
+    {
+      "node": "out",
+      "kernel": "output@1",
+      "inputs": {
+        "in": "blue_layer"
+      },
+      "uniforms": {},
+      "output": {
+        "type": "rgba",
+        "format": "RGBA16F"
+      },
+      "radius": 0,
+      "key": "f41303b750c57120",
+      "margin": 0,
+      "fullFrame": false
+    }
+  ]
+}
