@@ -25,6 +25,9 @@ DEFAULT_CRF = 16
 
 _FPS = re.compile(r"([0-9]+)(?:/([0-9]+))?")
 _FFMPEG = ("ffmpeg", "-hide_banner", "-loglevel", "error")
+# Raw frames carry no color tags. ffmpeg 8 copies primaries and transfer from the frames and
+# ignores the output options for them, so the frames themselves have to be tagged.
+_ENCODE_FILTER = "vflip,setparams=color_primaries=bt709:color_trc=bt709"
 
 
 def parse_fps(fps_str: str) -> Fraction:
@@ -91,7 +94,7 @@ def build_encode_cmd(
         *_FFMPEG,
         *("-y", "-f", "rawvideo", "-pix_fmt", "rgba" if bit_depth == 8 else "rgba64le"),
         *("-s", f"{width}x{height}", "-framerate", str(fps), "-i", "-"),
-        *("-vf", "vflip"),
+        *("-vf", _ENCODE_FILTER),
         *codec,
         # Without these ffmpeg converts with BT.601 and leaves the file untagged, so players
         # that assume BT.709 shift the spot colors (#FF3B1D decodes as #FF4A18).

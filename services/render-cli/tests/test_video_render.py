@@ -2,8 +2,10 @@
 
 import json
 import subprocess
+import tempfile
 from fractions import Fraction
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -85,6 +87,33 @@ def test_frames_are_upright_and_in_order(
     assert not renderer.closed
 
 
+@pytest.mark.parametrize("method", ["render_full_frame", "render_tiled"])
+def test_no_frame_touches_the_disk_while_streaming(
+    renderer: HeadlessRenderer,
+    clip: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    method: str,
+) -> None:
+    """Look during the run too: a temporary frame file would be gone by the end of it."""
+    render = getattr(renderer, method)
+    seen: list[set[str]] = []
+
+    def spy(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
+        seen.append({p.name for p in tmp_path.rglob("*")})
+        return render(*args, **kwargs)
+
+    monkeypatch.setattr(renderer, method, spy)
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    tiled = method == "render_tiled"
+    render_video(
+        passthrough_plan(96, 64), clip, tmp_path / "out.mp4", tiled=tiled, renderer=renderer
+    )
+    assert len(seen) == 8  # one GPU render per frame
+    assert set().union(*seen) <= {"in.mkv", ".out.partial.mp4"}
+    assert {p.name for p in tmp_path.rglob("*")} == {"in.mkv", "out.mp4"}
+
+
 def test_max_frames_and_fps(renderer: HeadlessRenderer, clip: Path, tmp_path: Path) -> None:
     plan = passthrough_plan(96, 64)
     full, short = tmp_path / "full.mp4", tmp_path / "short.mp4"
@@ -117,7 +146,9 @@ def test_spot_red_survives_encoding(renderer: HeadlessRenderer, tmp_path: Path) 
             check=True,
         ).stdout
     )["streams"][0]
-    assert (stream["pix_fmt"], stream["color_space"]) == ("yuv420p", "bt709")
+    assert (stream["codec_name"], stream["pix_fmt"]) == ("h264", "yuv420p")
+    tags = ("color_space", "color_primaries", "color_transfer", "color_range")
+    assert [stream[tag] for tag in tags] == ["bt709", "bt709", "bt709", "tv"]
     np.testing.assert_allclose(_read_video(out, 64, 64)[0, 32, 32, :3], (255, 59, 29), atol=3)
 
 

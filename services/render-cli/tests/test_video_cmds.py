@@ -35,7 +35,8 @@ def test_encode_command() -> None:
     assert build_encode_cmd(Path("out.mp4"), width=2048, height=1024, fps=NTSC_FILM) == [
         *("ffmpeg", "-hide_banner", "-loglevel", "error", "-y"),
         *("-f", "rawvideo", "-pix_fmt", "rgba", "-s", "2048x1024"),
-        *("-framerate", "24000/1001", "-i", "-", "-vf", "vflip"),
+        *("-framerate", "24000/1001", "-i", "-"),
+        *("-vf", "vflip,setparams=color_primaries=bt709:color_trc=bt709"),
         *("-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16"),
         *("-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"),
         *("-color_range", "tv", "out.mp4"),
@@ -51,7 +52,7 @@ def test_encode_command_16_bit(name: str, codec: str, pix_fmt: str) -> None:
     before, after = command[: command.index("-i")], command[command.index("-i") :]
     assert before[before.index("-pix_fmt") + 1] == "rgba64le"
     assert before[before.index("-framerate") + 1] == "24"
-    assert after[after.index("-vf") + 1] == "vflip"
+    assert after[after.index("-vf") + 1].startswith("vflip,")
     assert after[after.index("-c:v") + 1] == codec
     assert after[after.index("-pix_fmt") + 1] == pix_fmt
 
